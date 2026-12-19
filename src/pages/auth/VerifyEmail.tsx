@@ -30,8 +30,8 @@ export default function VerifyEmail() {
   const [verifying, setVerifying] = useState<boolean>(false);
   const [verified, setVerified] = useState<boolean>(false);
 
-  // If already verified and logged in (and not in the middle of token verification), go to app
-  if (user && isEmailVerified && !tokenHash) return <Navigate to="/" replace />;
+  // If already verified and logged in (and not in the middle of token verification), go to sign-in
+  if (user && isEmailVerified && !tokenHash) return <Navigate to="/login" replace />;
 
   async function handleResend() {
     if (!email.trim()) {
@@ -65,12 +65,12 @@ export default function VerifyEmail() {
       if (error) throw error;
 
       setVerified(true);
-      await refresh();
+      await signOut();
       toast.success("Email verified successfully!");
       
       // Redirect after a short delay so they see the success message
       setTimeout(() => {
-        navigate("/", { replace: true });
+        navigate("/login", { replace: true });
       }, 1500);
     } catch (error) {
       toast.error(describeError(error, "Could not verify email. The link may have expired."));
@@ -85,8 +85,9 @@ export default function VerifyEmail() {
       await refresh();
       const { data } = await supabase.auth.getUser();
       if (data.user?.email_confirmed_at) {
+        await signOut();
         toast.success("Email verified");
-        navigate("/", { replace: true });
+        navigate("/login", { replace: true });
       } else {
         toast.error("We can't see a verification yet. Click the link in the email, then try again.");
       }
@@ -119,7 +120,7 @@ export default function VerifyEmail() {
             </span>
             <h1 className="text-2xl font-extrabold tracking-tight">Email verified!</h1>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              Your account is ready. Redirecting you to the dashboard...
+              Your account is ready. Redirecting you to sign in...
             </p>
             <div className="mt-6 flex justify-center">
               <Loader2 className="h-6 w-6 animate-spin text-primary" />

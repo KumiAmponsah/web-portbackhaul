@@ -19,7 +19,7 @@ import { useAuth } from "@/hooks/use-auth";
  * Also surfaces Supabase's own error params from query or hash.
  */
 export default function AuthCallback() {
-  const { verifyEmailToken, refresh } = useAuth();
+  const { verifyEmailToken, refresh, signOut } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
 
@@ -54,7 +54,8 @@ export default function AuthCallback() {
         // Path 1: token_hash (our custom template).
         if (tokenHash && (type === "signup" || type === "recovery")) {
           await verifyEmailToken(tokenHash, type);
-          if (!cancelled) navigate("/app", { replace: true });
+          if (type === "signup") await signOut();
+          if (!cancelled) navigate(type === "signup" ? "/login" : "/app", { replace: true });
           return;
         }
 
@@ -63,13 +64,15 @@ export default function AuthCallback() {
           const { error: exchangeError } =
             await supabase.auth.exchangeCodeForSession(code);
           if (exchangeError) throw exchangeError;
-          if (!cancelled) navigate("/app", { replace: true });
+          await signOut();
+          if (!cancelled) navigate("/login", { replace: true });
           return;
         }
 
         // Path 3: implicit flow (detectSessionInUrl) — refresh once.
         await refresh();
-        if (!cancelled) navigate("/app", { replace: true });
+        await signOut();
+        if (!cancelled) navigate("/login", { replace: true });
       } catch (err) {
         if (!cancelled) {
           setError(
@@ -87,7 +90,7 @@ export default function AuthCallback() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [verifyEmailToken, refresh, navigate]);
+  }, [verifyEmailToken, refresh, signOut, navigate]);
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-6">
