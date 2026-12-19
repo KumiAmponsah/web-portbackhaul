@@ -15,7 +15,7 @@ import { useVerificationRequirements } from "@/hooks/use-platform-data";
 import { supabase } from "@/integrations/supabase/client";
 import { describeError } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
-import { ROLE_LABEL } from "@/lib/roles";
+import { ROLE_LABEL, ROLES } from "@/lib/roles";
 
 interface VerificationDocument {
   id: string;
@@ -31,7 +31,8 @@ interface VerificationDocument {
 export default function ProfilePage() {
   const { profile, user, refresh } = useAuth();
   const queryClient = useQueryClient();
-  const { data: requirements } = useVerificationRequirements(profile?.role);
+  const requirementsQuery = useVerificationRequirements(profile?.role);
+  const requirements = requirementsQuery.data ?? [];
 
   const [fullName, setFullName] = useState<string>(profile?.full_name ?? "");
   const [phone, setPhone] = useState<string>(profile?.phone ?? "");
@@ -99,6 +100,20 @@ export default function ProfilePage() {
   const documents = documentsQuery.data ?? [];
   const canSubmit = documents.length > 0 && ["NOT_SUBMITTED", "REJECTED", "MORE_INFO_REQUESTED"].includes(profile.verification_status);
 
+  // Explain an empty document list instead of leaving the card blank.
+  let requirementsMessage: string | null = null;
+  if (requirementsQuery.isError) {
+    requirementsMessage = "We couldn't load the list of required documents. Please try again.";
+  } else if (requirementsQuery.isSuccess && requirements.length === 0) {
+    if (!ROLES.includes(profile.role)) {
+      requirementsMessage =
+        "Your account has a role we don't recognise, so we can't show which documents you need. Please contact platform support.";
+    } else if (profile.verification_status !== "VERIFIED") {
+      requirementsMessage =
+        "No verification documents have been set up for your role yet. Please contact platform support.";
+    }
+  }
+
   return (
     <div className="mx-auto w-full max-w-[1000px] animate-fade space-y-7">
       <Seo title="Profile & verification · PortBackhaul" description="Manage your profile and verification documents." path="/app/profile" noIndex />
@@ -156,7 +171,25 @@ export default function ProfilePage() {
         </div>
 
         <div className="mt-6 space-y-3">
-          {(requirements ?? []).map((requirement) => {
+          {requirementsMessage ? (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 p-4 text-sm text-muted-foreground"
+            >
+              <p>{requirementsMessage}</p>
+              {requirementsQuery.isError ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void requirementsQuery.refetch()}
+                  disabled={requirementsQuery.isFetching}
+                >
+                  Try again
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {requirements.map((requirement) => {
             const existing = documents.find((d) => d.document_type === requirement.document_type);
             return (
               <DocumentRow
