@@ -10,6 +10,7 @@ import {
 import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 
+import { LocationSharingBar } from "@/components/app/LocationSharing";
 import { Logo } from "@/components/Logo";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
@@ -183,6 +184,7 @@ export function AppShell({ nav, children, sectionLabel }: AppShellProps) {
           </div>
         </header>
 
+        <LocationSharingBar />
         <main className="flex-1 px-4 py-7 sm:px-6 lg:px-10">{children}</main>
       </div>
     </div>

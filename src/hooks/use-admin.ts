@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { describeError } from "@/lib/errors";
+import { functionErrorDetail } from "@/integrations/supabase/rpc";
 import type { AccountStatus, Role, VerificationStatus } from "@/lib/roles";
 
 export interface AdminOverview {
@@ -85,8 +86,7 @@ export function useAdminAccountAction() {
         body: { action: "set_account_status", user_id: userId, decision: action, reason: reason ?? null },
       });
       if (error) {
-        const context = (error as { context?: { body?: string } }).context;
-        throw new Error(describeError(context?.body ?? error.message, "The action could not be completed."));
+        throw new Error(describeError(await functionErrorDetail(error), "The action could not be completed."));
       }
       if ((data as { error?: string })?.error) throw new Error(describeError((data as { error: string }).error));
       return data;

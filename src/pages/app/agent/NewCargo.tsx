@@ -62,7 +62,7 @@ export default function NewCargo() {
             description="Create a shipment to begin the clearance workflow. It will appear here until you accept it."
             action={
               <Button asChild>
-                <Link to="/app/agent/request-truck">
+                <Link to="/app/agent/book">
                   <Plus className="mr-2 h-4 w-4" />
                   Get started
                 </Link>

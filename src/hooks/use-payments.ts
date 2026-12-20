@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { describeError } from "@/lib/errors";
+import { functionErrorDetail } from "@/integrations/supabase/rpc";
 
 export interface Payment {
   id: string;
@@ -81,8 +82,7 @@ async function callPaymentsApi<T>(action: string, payload: Record<string, unknow
     body: { action, ...payload },
   });
   if (error) {
-    const context = (error as { context?: { body?: string } }).context;
-    throw new Error(describeError(context?.body ?? error.message, "Payment request failed."));
+    throw new Error(describeError(await functionErrorDetail(error), "Payment request failed."));
   }
   if ((data as { error?: string })?.error) {
     throw new Error(describeError((data as { error: string }).error));

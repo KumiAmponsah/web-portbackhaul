@@ -1,6 +1,6 @@
 import { Loader2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
 import { Logo } from "@/components/Logo";
@@ -19,7 +19,11 @@ export default function Register() {
   const { signUp } = useAuth();
   const navigate = useNavigate();
 
-  const [role, setRole] = useState<Role>("CLEARING_AGENT");
+  const [searchParams] = useSearchParams();
+  const requestedRole = searchParams.get("role") as Role | null;
+  const [role, setRole] = useState<Role>(
+    requestedRole && SIGNUP_ROLES.includes(requestedRole) ? requestedRole : "CARGO_OWNER",
+  );
   const [fullName, setFullName] = useState<string>("");
   const [companyName, setCompanyName] = useState<string>("");
   const [email, setEmail] = useState<string>("");
@@ -76,7 +80,7 @@ export default function Register() {
       <form onSubmit={handleSubmit} className="mt-7 space-y-5">
         <fieldset>
           <legend className="eyebrow mb-3">I am a</legend>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2 sm:grid-cols-3">
             {SIGNUP_ROLES.map((option) => (
               <button
                 key={option}
@@ -121,10 +125,10 @@ export default function Register() {
           </div>
         </div>
 
-        {role === "CLEARING_AGENT" ? (
+        {role === "CLEARING_AGENT" || role === "CARGO_OWNER" ? (
           <div className="space-y-1.5">
             <Label htmlFor="company">
-              Company name{" "}
+              {role === "CARGO_OWNER" ? "Business name" : "Company name"}{" "}
               <span className="font-normal text-muted-foreground">(optional)</span>
             </Label>
             <Input

@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   ClipboardList,
   CreditCard,
   FileText,
@@ -23,6 +24,7 @@ const ADMIN_NAV: NavItem[] = [
   { to: "/admin/drivers", label: "Drivers", icon: Users },
   { to: "/admin/clearing-agents", label: "Clearing Agents", icon: ShieldCheck },
   { to: "/admin/trips", label: "Trips", icon: MapPin },
+  { to: "/admin/incidents", label: "Truck Problems", icon: AlertTriangle },
   { to: "/admin/payments", label: "Payments", icon: CreditCard },
   { to: "/admin/disputes", label: "Disputes", icon: ClipboardList },
   { to: "/admin/audit-logs", label: "Audit Logs", icon: ScrollText },

@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { FileText, MapPin, ShieldCheck, Truck, Users } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { toast } from "sonner";
 
 import { DemoBadge } from "@/components/DemoBadge";
 import { EmptyState } from "@/components/EmptyState";
@@ -8,7 +10,9 @@ import { PageHeader } from "@/components/PageHeader";
 import { QueryErrorState } from "@/components/QueryErrorState";
 import { Seo } from "@/components/Seo";
 import { StatusBadge } from "@/components/StatusBadge";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
+import { useAdminReviewTruck } from "@/hooks/use-transport";
 import { supabase } from "@/integrations/supabase/client";
 import { describeError } from "@/lib/errors";
 import { formatDate, formatGhs, formatWeight } from "@/lib/format";
@@ -94,6 +98,8 @@ export function AdminCargo() {
 interface TruckRow {
   id: string;
   registration_no: string;
+  make_model: string | null;
+  trailer_info: string | null;
   truck_type: string;
   capacity_tons: number;
   verification_status: string;
@@ -106,9 +112,10 @@ export function AdminTrucks() {
   const { data, isLoading, isError, error, refetch } = useAdminTable<TruckRow>(
     "trucks",
     "trucks",
-    "id, registration_no, truck_type, capacity_tons, verification_status, is_available, is_demo, created_at",
+    "id, registration_no, make_model, trailer_info, truck_type, capacity_tons, verification_status, is_available, is_demo, created_at",
     "created_at",
   );
+  const waiting = (data ?? []).filter((t) => ["SUBMITTED", "PENDING", "UNDER_REVIEW"].includes(t.verification_status)).length;
 
   return (
     <RecordTable
@@ -116,13 +123,13 @@ export function AdminTrucks() {
       path="/admin/trucks"
       eyebrow="Admin Dashboard"
       title="Registered trucks"
-      subtitle="Trucks become bookable only once their documents are verified."
+      subtitle={`Trucks get jobs only once approved. ${waiting} waiting for review.`}
       icon={Truck}
       isLoading={isLoading}
       rows={data ?? []}
       error={isError ? error : undefined}
       onRetry={() => void refetch()}
-      columns={["Registration", "Type", "Capacity", "Verification", "Availability", "Registered"]}
+      columns={["Registration", "Type", "Capacity", "Verification", "Availability", "Registered", "Review"]}
       renderRow={(row) => (
         <tr key={row.id} className="data-grid-row">
           <td className="px-5 py-4">
@@ -130,6 +137,11 @@ export function AdminTrucks() {
               <span className="font-mono font-semibold tabular">{row.registration_no}</span>
               {row.is_demo ? <DemoBadge /> : null}
             </span>
+            {row.make_model || row.trailer_info ? (
+              <span className="mt-0.5 block text-xs text-muted-foreground">
+                {[row.make_model, row.trailer_info].filter(Boolean).join(" · ")}
+              </span>
+            ) : null}
           </td>
           <td className="px-5 py-4 text-muted-foreground">{row.truck_type.replace(/_/g, " ")}</td>
           <td className="px-5 py-4 tabular">{row.capacity_tons}T</td>
@@ -140,9 +152,52 @@ export function AdminTrucks() {
             <StatusBadge status={row.is_available ? "APPROVED" : "PENDING"} />
           </td>
           <td className="px-5 py-4 text-muted-foreground tabular">{formatDate(row.created_at)}</td>
+          <td className="px-5 py-4">
+            <TruckReview truckId={row.id} status={row.verification_status} />
+          </td>
         </tr>
       )}
     />
+  );
+}
+
+/** Approve or reject a truck. Needs the DOCUMENT_REVIEW permission. */
+function TruckReview({ truckId, status }: { truckId: string; status: string }) {
+  const { hasPermission } = useAuth();
+  const review = useAdminReviewTruck();
+  const [busy, setBusy] = useState(false);
+  if (!hasPermission("DOCUMENT_REVIEW")) return <span className="text-xs text-muted-foreground">—</span>;
+
+  async function decide(decision: "VERIFIED" | "REJECTED") {
+    let reason: string | undefined;
+    if (decision === "REJECTED") {
+      reason = window.prompt("Why is this truck rejected? The driver will see this.")?.trim();
+      if (!reason) return;
+    }
+    setBusy(true);
+    try {
+      await review.mutateAsync({ truckId, decision, reason });
+      toast.success(decision === "VERIFIED" ? "Truck approved. The driver can now take jobs." : "Truck rejected. The driver was told why.");
+    } catch (error) {
+      toast.error(describeError(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <span className="flex gap-2">
+      {status !== "VERIFIED" ? (
+        <Button size="sm" onClick={() => void decide("VERIFIED")} disabled={busy}>
+          Approve
+        </Button>
+      ) : null}
+      {status !== "REJECTED" ? (
+        <Button size="sm" variant="outline" onClick={() => void decide("REJECTED")} disabled={busy}>
+          {status === "VERIFIED" ? "Suspend" : "Reject"}
+        </Button>
+      ) : null}
+    </span>
   );
 }
 
@@ -307,7 +362,9 @@ export function AdminTrips() {
         <tr key={row.id} className="data-grid-row">
           <td className="px-5 py-4">
             <span className="flex items-center gap-2">
-              <span className="font-mono font-semibold tabular">{row.trip_ref}</span>
+              <Link to={`/app/trips/${row.id}`} className="font-mono font-semibold tabular text-primary hover:underline">
+                {row.trip_ref}
+              </Link>
               {row.is_demo ? <DemoBadge /> : null}
             </span>
           </td>

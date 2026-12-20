@@ -39,6 +39,20 @@ export const ERROR_MESSAGES: Record<string, string> = {
   INVALID_MOMO_NETWORK: "Choose a supported mobile money network (MTN, Telecel or AirtelTigo).",
   INVALID_AMOUNT: "Enter a valid payment amount.",
   EMAIL_REQUIRED: "An email address is required by the payment provider. Add one to your profile.",
+  REQUEST_NO_LONGER_AVAILABLE: "This job is no longer open. The customer may have chosen another driver or cancelled it.",
+  REQUEST_ALREADY_OPEN: "This cargo already has an open truck request. Accept a price or cancel that request first.",
+  TRUCK_DOES_NOT_MATCH_REQUEST: "Your truck type or capacity does not match this request.",
+  NO_TRUCK_LINKED: "Add your truck under My Truck before sending prices.",
+  TRUCK_NOT_VERIFIED: "Your truck is still waiting for approval by an administrator.",
+  TRUCK_ALREADY_REGISTERED: "A truck with that registration number is already on the platform.",
+  TRUCK_MANAGED_BY_OWNER: "Your truck is managed by its owner. Ask an administrator to change its details.",
+  DRIVER_NOT_VERIFIED: "Your driver account must be verified before you can take jobs.",
+  DRIVER_BUSY: "Finish your current trip before taking another job.",
+  ROUTE_REQUIRED: "Choose both a pickup point and a destination.",
+  DESCRIPTION_REQUIRED: "Describe the cargo or the problem.",
+  CAPACITY_REQUIRED: "Enter the truck capacity in tons.",
+  REGISTRATION_REQUIRED: "Enter the truck registration number.",
+  OTP_LOCKED: "Too many wrong codes. Ask the customer to issue a new delivery code.",
 };
 
 /**

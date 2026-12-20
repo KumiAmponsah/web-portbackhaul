@@ -9,7 +9,9 @@ import { ROLE_HOME } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
 const NAV = [
+  { to: "/cargo-owners", label: "Cargo Owners" },
   { to: "/clearing-agents", label: "Clearing Agents" },
+  { to: "/truck-drivers", label: "Drivers" },
   { to: "/how-it-works", label: "How It Works" },
   { to: "/tema-port", label: "Tema Port" },
   { to: "/contact", label: "Contact" },
@@ -143,7 +145,9 @@ function PublicFooter() {
         <FooterColumn
           title="For your business"
           links={[
+            { to: "/cargo-owners", label: "Cargo owners" },
             { to: "/clearing-agents", label: "Clearing agents" },
+            { to: "/truck-drivers", label: "Truck drivers" },
             { to: "/how-it-works", label: "How it works" },
           ]}
         />

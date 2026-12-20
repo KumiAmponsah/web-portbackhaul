@@ -159,7 +159,12 @@ export default function Home() {
           description="Each role gets a workspace designed for the job they actually do."
         />
 
-        <div className="mt-12 grid gap-5 md:grid-cols-2">
+        <div className="mt-12 grid gap-5 md:grid-cols-3">
+          <AudienceCard
+            to="/cargo-owners"
+            title="Cargo owners"
+            description="Book a verified truck for your goods, compare drivers' prices and follow the trip."
+          />
           <AudienceCard
             to="/clearing-agents"
             title="Clearing agents"
@@ -168,7 +173,7 @@ export default function Home() {
           <AudienceCard
             to="/truck-drivers"
             title="Drivers"
-            description="Accept jobs, run trips, get paid after confirmed delivery."
+            description="Set your own price for jobs, run trips, get paid after confirmed delivery."
           />
         </div>
       </Section>

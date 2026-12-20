@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import { describeError } from "@/lib/errors";
 
 export interface Truck {
   id: string;
@@ -11,6 +12,9 @@ export interface Truck {
   owner_id: string;
   verification_status: string;
   is_available: boolean;
+  make_model: string | null;
+  trailer_info: string | null;
+  location_updated_at: string | null;
 }
 
 export interface DriverDirectoryEntry {
@@ -20,6 +24,7 @@ export interface DriverDirectoryEntry {
   profile_id: string;
   verification_status: string;
   is_available: boolean;
+  truckId: string | null;
 }
 
 export interface MyDriverRecord {
@@ -51,7 +56,7 @@ export function useTrucks() {
       const { data, error } = await supabase
         .from("trucks")
         .select(
-          "id, registration_no, truck_type, capacity_tons, owner_id, verification_status, is_available",
+          "id, registration_no, truck_type, capacity_tons, owner_id, verification_status, is_available, make_model, trailer_info, location_updated_at",
         )
         .order("created_at", { ascending: false });
 
@@ -78,7 +83,7 @@ export function useDriverDirectory() {
     queryFn: async (): Promise<Record<string, DriverDirectoryEntry>> => {
       const { data: drivers, error: dErr } = await supabase
         .from("drivers")
-        .select("id, profile_id, verification_status, is_available");
+        .select("id, profile_id, verification_status, is_available, assigned_truck_id");
 
       if (dErr) throw dErr;
       if (!drivers || drivers.length === 0) return {};
@@ -102,6 +107,7 @@ export function useDriverDirectory() {
           phone: profile?.phone ?? null,
           verification_status: d.verification_status,
           is_available: d.is_available,
+          truckId: d.assigned_truck_id ?? null,
         };
       }
       return result;
@@ -154,19 +160,37 @@ export function useSetDriverAvailability() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (isAvailable: boolean): Promise<void> => {
+    mutationFn: async (isAvailable: boolean): Promise<boolean> => {
       if (!userId) throw new Error("Not signed in.");
 
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("drivers")
         .update({ is_available: isAvailable, updated_at: new Date().toISOString() })
-        .eq("profile_id", userId);
+        .eq("profile_id", userId)
+        .select("is_available");
 
-      if (error) throw error;
+      if (error) throw new Error(describeError(error));
+      // No row back means there is no driver record yet, or the database refused the change.
+      if (!data || data.length === 0) {
+        throw new Error("Your driver profile is not set up yet. Add your truck under My Truck first.");
+      }
+      return data[0].is_available;
     },
-    onSuccess: () => {
+    // Flip the switch straight away; put it back if saving fails.
+    onMutate: async (isAvailable: boolean) => {
+      const key = ["my-driver-record", userId];
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData<MyDriverRecord | null>(key);
+      if (previous) queryClient.setQueryData<MyDriverRecord>(key, { ...previous, is_available: isAvailable });
+      return { previous };
+    },
+    onError: (_error, _value, context) => {
+      if (context?.previous) queryClient.setQueryData(["my-driver-record", userId], context.previous);
+    },
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ["my-driver-record"] });
       void queryClient.invalidateQueries({ queryKey: ["driver-directory"] });
+      void queryClient.invalidateQueries({ queryKey: ["driver-jobs"] });
     },
   });
 }

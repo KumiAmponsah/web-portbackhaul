@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/hooks/use-auth";
+import { customerBase } from "@/lib/roles";
 import { useAssignments } from "@/hooks/use-assignments";
 import { useDriverDirectory, useTrucks } from "@/hooks/use-fleet";
 import { useShipments } from "@/hooks/use-shipments";
@@ -44,6 +45,8 @@ const ACTIVE_STATUSES = [
 
 export default function AgentTrips() {
   const { profile } = useAuth();
+  const base = customerBase(profile?.role);
+  const isOwner = profile?.role === "CARGO_OWNER";
   const [filter, setFilter] = useState<string>("ALL");
 
   const { data: shipments, isLoading, isError, error, refetch } = useShipments();
@@ -92,12 +95,12 @@ export default function AgentTrips() {
       <Seo
         title="Active trips · PortBackhaul"
         description="Clearing agent dashboard."
-        path="/app/agent/trips"
+        path={`${base}/trips`}
         noIndex
       />
 
       <PageHeader
-        eyebrow="Clearing Agent Dashboard"
+        eyebrow={isOwner ? "Cargo owner" : "Clearing Agent Dashboard"}
         title={`Welcome back, ${profile?.full_name ?? "there"}`}
         subtitle={profile?.company_name ?? undefined}
         meta={
@@ -118,23 +121,23 @@ export default function AgentTrips() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <MetricCard
           icon={FileText}
-          label="New Assignments"
+          label={isOwner ? "With your clearing agent" : "New Assignments"}
           value={newAssignments}
-          to="/app/agent/new-cargo"
+          to={isOwner ? "/app/owner" : "/app/agent/new-cargo"}
           tone="verified"
         />
         <MetricCard
           icon={Truck}
           label="Active Shipments"
           value={active.length}
-          to="/app/agent/trips"
+          to={`${base}/trips`}
           tone="progress"
         />
         <MetricCard
           icon={Clock}
           label="Pending Truck Requests"
           value={pendingRequests}
-          to="/app/agent/request-truck"
+          to={`${base}/requests`}
           tone="pending"
         />
       </div>
@@ -234,7 +237,7 @@ export default function AgentTrips() {
                                 <Link to={`/app/shipments/${shipment.id}`}>Open shipment</Link>
                               </DropdownMenuItem>
                               <DropdownMenuItem asChild>
-                                <Link to={`/app/agent/request-truck?shipment=${shipment.id}`}>
+                                <Link to={`${base}/book?shipment=${shipment.id}`}>
                                   Request truck
                                 </Link>
                               </DropdownMenuItem>
@@ -260,7 +263,7 @@ export default function AgentTrips() {
             Showing {filtered.length} of {active.length} shipments
           </p>
           <Button asChild>
-            <Link to="/app/agent/request-truck">
+            <Link to={`${base}/book`}>
               <Truck className="mr-2 h-4 w-4" />
               Request Truck
             </Link>

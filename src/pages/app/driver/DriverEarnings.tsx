@@ -2,6 +2,7 @@ import { CircleDollarSign, Loader2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { PayoutDetailsCard } from "@/components/app/PayoutDetailsCard";
 import { EmptyState } from "@/components/EmptyState";
 import { QueryErrorState } from "@/components/QueryErrorState";
 import { PageHeader } from "@/components/PageHeader";
@@ -52,6 +53,8 @@ export default function DriverEarnings() {
       <Seo title="Earnings · PortBackhaul" description="Your trip earnings and payouts." path="/app/driver/earnings" noIndex />
 
       <PageHeader eyebrow="Driver" title="Earnings" subtitle="Your share after the platform commission." />
+
+      <PayoutDetailsCard />
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="panel p-5">

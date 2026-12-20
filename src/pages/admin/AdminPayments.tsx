@@ -49,7 +49,7 @@ interface TransactionRow {
   provider_reference: string | null;
   amount_pesewas: number;
   currency: string;
-  payment_method: string;
+  payment_method?: string;
   momo_provider: string | null;
   momo_phone: string | null;
   status: string;
@@ -95,7 +95,7 @@ export default function AdminPayments() {
   const transactions = useLedger<TransactionRow>(
     "transactions",
     "payment_transactions",
-    "id, reference, provider_reference, amount_pesewas, currency, payment_method, momo_provider, momo_phone, status, payout_status, provider_status, gateway_response, failure_reason, paid_at, created_at, updated_at",
+    "id, reference, provider_reference:provider_transaction_id, amount_pesewas, currency, momo_provider, momo_phone:phone, status, payout_status, provider_status, gateway_response, failure_reason, paid_at, created_at, updated_at",
     "created_at",
   );
   const commissions = useLedger<CommissionRow>(

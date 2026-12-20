@@ -1,19 +1,24 @@
-export const ROLES = ["CLEARING_AGENT", "DRIVER", "ADMIN"] as const;
+export const ROLES = ["CARGO_OWNER", "CLEARING_AGENT", "DRIVER", "ADMIN"] as const;
 
 export type Role = (typeof ROLES)[number];
 
 /** Roles a person may select at registration. ADMIN is never self-assignable. */
-export const SIGNUP_ROLES: readonly Role[] = ["CLEARING_AGENT", "DRIVER"];
+export const SIGNUP_ROLES: readonly Role[] = ["CARGO_OWNER", "CLEARING_AGENT", "DRIVER"];
+
+/** Roles that book transport and pay the driver. */
+export const CUSTOMER_ROLES: readonly Role[] = ["CARGO_OWNER", "CLEARING_AGENT"];
 
 export const ROLE_LABEL: Record<Role, string> = {
+  CARGO_OWNER: "Cargo Owner",
   CLEARING_AGENT: "Clearing Agent",
   DRIVER: "Driver",
   ADMIN: "Administrator",
 };
 
 export const ROLE_BLURB: Record<Role, string> = {
+  CARGO_OWNER: "Consignee or importer. Book a truck for your goods and follow the trip.",
   CLEARING_AGENT: "Handle clearance, request verified trucks and monitor trips.",
-  DRIVER: "Accept jobs, run trips and confirm delivery.",
+  DRIVER: "Set your price for jobs, run trips and confirm delivery.",
   ADMIN: "Platform operator.",
 };
 
@@ -43,10 +48,21 @@ export type AdminPermission =
 
 /** The dashboard home route for each role. */
 export const ROLE_HOME: Record<Role, string> = {
+  CARGO_OWNER: "/app/owner",
   CLEARING_AGENT: "/app/agent/trips",
   DRIVER: "/app/driver",
   ADMIN: "/admin",
 };
+
+/** URL prefix of the booking screens for a customer role. */
+export function customerBase(role: string | null | undefined): "/app/owner" | "/app/agent" {
+  return role === "CARGO_OWNER" ? "/app/owner" : "/app/agent";
+}
+
+/** Home route for any role string, including ones this app does not know. */
+export function roleHome(role: string | null | undefined): string {
+  return (role && ROLE_HOME[role as Role]) || "/app/account-status";
+}
 
 export const ACCOUNT_STATUS_MESSAGE: Record<Exclude<AccountStatus, "APPROVED">, string> = {
   PENDING:

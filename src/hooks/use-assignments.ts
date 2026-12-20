@@ -172,8 +172,10 @@ export function useMyAssignments() {
         console.warn("shipments enrich failed", shipmentsRes.error.message);
       if (trucksRes.error) console.warn("trucks enrich failed", trucksRes.error.message);
 
-      const shipmentMap = new Map((shipmentsRes.data ?? []).map((s: any) => [s.id, s]));
-      const truckMap = new Map((trucksRes.data ?? []).map((t: any) => [t.id, t]));
+      type ShipmentDetails = NonNullable<AssignmentWithDetails["shipment"]>;
+      type TruckDetails = NonNullable<AssignmentWithDetails["truck"]>;
+      const shipmentMap = new Map(((shipmentsRes.data ?? []) as ShipmentDetails[]).map((s) => [s.id, s]));
+      const truckMap = new Map(((trucksRes.data ?? []) as TruckDetails[]).map((t) => [t.id, t]));
 
       return assignments.map<AssignmentWithDetails>((a) => ({
         ...a,
@@ -226,8 +228,8 @@ export function useAssignment(id: string | null | undefined) {
 
       return {
         ...a,
-        shipment: (shipmentRes.data as any) ?? null,
-        truck: (truckRes.data as any) ?? null,
+        shipment: (shipmentRes.data as AssignmentWithDetails["shipment"]) ?? null,
+        truck: (truckRes.data as AssignmentWithDetails["truck"]) ?? null,
         driver: a.driver_id ? driverMap.get(a.driver_id) ?? null : null,
       } as AssignmentWithDetails;
     },
@@ -257,7 +259,7 @@ export interface OpenRequest {
 type LooseRpc = (
   fn: string,
   args?: Record<string, unknown>,
-) => Promise<{ data: any; error: { message: string } | null }>;
+) => Promise<{ data: unknown; error: { message: string } | null }>;
 const rpc = supabase.rpc.bind(supabase) as unknown as LooseRpc;
 
 export function useOpenRequests() {

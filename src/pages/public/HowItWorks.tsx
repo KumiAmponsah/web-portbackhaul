@@ -4,24 +4,24 @@ import { SITE_URL } from "@/lib/domain";
 
 const STEPS = [
   {
-    title: "The clearing agent registers a shipment",
-    body: "Cargo description, quantity, weight, container number, consignee, pickup location, expected pickup date and any special handling instructions are captured once. PortBackhaul issues an internal Cargo ID for the record — a platform reference, not an official customs reference.",
+    title: "The cargo owner or clearing agent registers a shipment",
+    body: "A cargo owner (consignee or importer) can book directly, or hand the cargo to their clearing agent. Cargo description, quantity, weight, container number, consignee, pickup location, expected pickup date and any special handling instructions are captured once. PortBackhaul issues an internal Cargo ID for the record — a platform reference, not an official customs reference.",
   },
   {
     title: "The agent moves it through clearance",
     body: "As the clearance workflow progresses, the agent updates the operational status — clearance in progress, ready for transport and so on — so everyone downstream works from the same record.",
   },
   {
-    title: "The agent requests a suitable truck",
-    body: "The agent specifies truck type, required capacity, route and pickup window. PortBackhaul ranks verified, available trucks by proximity to the pickup point, capacity fit and driver availability.",
+    title: "A truck is requested",
+    body: "The cargo owner or agent specifies truck type, required capacity, route and pickup window. Every verified, available driver whose truck fits is notified, or one chosen driver if the customer prefers.",
   },
   {
-    title: "A matched driver is notified and decides",
-    body: "The driver receives the route, cargo type, weight, pickup location, pickup time, transport fee and job ID, and can accept or decline. Nothing is assigned automatically unless an administrator explicitly enables that setting.",
+    title: "Drivers send their prices",
+    body: "Each driver sees the route, cargo type, weight, pickup location and time, and sends the transport price they want to charge. The customer compares prices, trucks and trip records and accepts one.",
   },
   {
-    title: "Acceptance creates a trip and a QR code",
-    body: "A trip record links the shipment, driver, truck and clearing agent. A secure QR code is generated containing only a random token — never cargo details or personal data.",
+    title: "Accepting a price creates the trip, then the customer pays",
+    body: "A trip record links the shipment, driver, truck, cargo owner and clearing agent, and the customer pays the agreed price by mobile money. A secure QR code is generated containing only a random token — never cargo details or personal data.",
   },
   {
     title: "Loading is verified before the truck moves",
@@ -29,11 +29,11 @@ const STEPS = [
   },
   {
     title: "The trip is tracked while it is active",
-    body: "Once the driver starts the trip, location is shared at sensible intervals and stops when the trip ends. The clearing agent sees the route, current position, status and last update time.",
+    body: "Once the driver starts the trip, location is shared at sensible intervals and stops when the trip ends. The customer sees the route, current position, estimated arrival and last update time. If the truck breaks down, is stopped or must change route, the driver reports it in the app and the customer and our team are told at once.",
   },
   {
     title: "Delivery is confirmed with evidence",
-    body: "On arrival, the clearing agent issues a one-time delivery code. The driver records the receiver's name, enters the code and uploads photo or document evidence. The trip moves to delivered.",
+    body: "On arrival, the cargo owner or clearing agent issues a one-time delivery code. The driver records the receiver's name, enters the code and uploads photo or document evidence. The trip moves to delivered.",
   },
   {
     title: "Payment is released after confirmation",

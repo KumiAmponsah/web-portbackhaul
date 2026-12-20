@@ -1,18 +1,51 @@
 import { Bell, CheckCheck } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
 import { EmptyState } from "@/components/EmptyState";
 import { QueryErrorState } from "@/components/QueryErrorState";
 import { PageHeader } from "@/components/PageHeader";
 import { Seo } from "@/components/Seo";
 import { Button } from "@/components/ui/button";
-import { useMarkAllNotificationsRead, useMarkNotificationRead, useNotifications } from "@/hooks/use-notifications";
+import { useAuth } from "@/hooks/use-auth";
+import {
+  useMarkAllNotificationsRead,
+  useMarkNotificationRead,
+  useNotifications,
+  type AppNotification,
+} from "@/hooks/use-notifications";
+import { customerBase } from "@/lib/roles";
 import { relativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
+
+/** Where a notification should take the user, from the ids in its data. */
+function notificationTarget(n: AppNotification, role: string | undefined): string | null {
+  const data = n.data ?? {};
+  const tripId = typeof data.trip_id === "string" ? data.trip_id : null;
+  const shipmentId = typeof data.shipment_id === "string" ? data.shipment_id : null;
+  if (role === "ADMIN") {
+    if (data.incident_id) return "/admin/incidents";
+    if (data.truck_id) return "/admin/trucks";
+    if (tripId) return `/app/trips/${tripId}`;
+    return null;
+  }
+  if (role === "DRIVER") {
+    if (tripId) return `/app/driver/trip/${tripId}`;
+    if (data.assignment_id) return "/app/driver";
+    if (data.truck_id) return "/app/driver/truck";
+    return null;
+  }
+  if (tripId) return `/app/trips/${tripId}`;
+  if (data.quote_id || data.assignment_id) return `${customerBase(role)}/requests`;
+  if (shipmentId) return `/app/shipments/${shipmentId}`;
+  return null;
+}
 
 export default function NotificationsPage() {
   const { data, isLoading, isError, error, refetch } = useNotifications();
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllNotificationsRead();
+  const { profile } = useAuth();
+  const navigate = useNavigate();
 
   const notifications = data ?? [];
   const unread = notifications.filter((n) => !n.read_at).length;
@@ -53,6 +86,8 @@ export default function NotificationsPage() {
               type="button"
               onClick={() => {
                 if (!notification.read_at) markRead.mutate(notification.id);
+                const target = notificationTarget(notification, profile?.role);
+                if (target) navigate(target);
               }}
               className={cn(
                 "flex w-full items-start gap-3 px-5 py-4 text-left transition-colors hover:bg-muted/50",

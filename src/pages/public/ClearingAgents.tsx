@@ -65,9 +65,9 @@ export default function ClearingAgents() {
             Specify truck type, capacity, route and pickup window. We rank verified trucks by proximity to the pickup
             point, suitability and driver availability.
           </FeatureCard>
-          <FeatureCard icon={Bell} title="Driver acceptance, not guesswork">
-            The matched driver is notified with the route, cargo, weight, pickup time and fee — and must accept before a
-            trip is created.
+          <FeatureCard icon={Bell} title="Drivers send their prices">
+            Matching drivers see the route, cargo, weight and pickup time and send their own price. You accept the one
+            you want, and the trip is created.
           </FeatureCard>
           <FeatureCard icon={Truck} title="Monitor loading and transit">
             Loading is confirmed by scanning the trip QR code. You see each confirmation as it happens.

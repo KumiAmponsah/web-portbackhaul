@@ -105,18 +105,21 @@ export function useTripLocations(tripId: string | undefined) {
   const query = useQuery({
     queryKey: ["trip-locations", tripId],
     enabled: Boolean(tripId),
+    // Realtime can miss pings (weak signal, phone asleep), so poll as a backstop.
+    refetchInterval: 30_000,
     queryFn: async (): Promise<TripLocation[]> => {
       const { data, error } = await supabase
         .from("trip_locations")
         .select("id, latitude, longitude, speed_kph, recorded_at")
         .eq("trip_id", tripId!)
-        .order("recorded_at", { ascending: true })
-        .limit(200);
+        // Newest first so the latest position is always included, then back into time order.
+        .order("recorded_at", { ascending: false })
+        .limit(300);
       if (error) {
         console.error("Failed to fetch locations:", error.message);
         throw new Error(describeError(error));
       }
-      return (data ?? []) as TripLocation[];
+      return ((data ?? []) as TripLocation[]).reverse();
     },
   });
 
@@ -134,16 +137,14 @@ export function useTripLocations(tripId: string | undefined) {
           filter: `trip_id=eq.${tripId}`,
         },
         (payload) => {
-          console.log("Realtime GPS Ping Received:", payload.new);
           queryClient.setQueryData<TripLocation[]>(["trip-locations", tripId], (old) => {
             const newLoc = payload.new as TripLocation;
-            return old ? [...old, newLoc] : [newLoc];
+            if (old?.some((l) => l.id === newLoc.id)) return old;
+            return old ? [...old.slice(-299), newLoc] : [newLoc];
           });
         }
       )
-      .subscribe((status) => {
-        console.log("Realtime subscription status:", status);
-      });
+      .subscribe();
 
     return () => {
       void supabase.removeChannel(channel);

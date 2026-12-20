@@ -42,6 +42,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { CUSTOMS_DISCLAIMER } from "@/lib/customsIntegration";
 import { describeError } from "@/lib/errors";
 import { formatDate, formatGhs, formatTime, formatWeight } from "@/lib/format";
+import { customerBase, roleHome } from "@/lib/roles";
 import { statusLabel } from "@/lib/status";
 
 export default function ShipmentDetail() {
@@ -107,10 +108,15 @@ export default function ShipmentDetail() {
   const lastPing = locations?.[locations.length - 1] ?? null;
 
   const isAgent = profile?.role === "CLEARING_AGENT" && shipment.clearing_agent_id === profile.id;
-  const backTo = isAgent ? "/app/agent/trips" : "/app/shipments";
+  const isOwner = profile?.role === "CARGO_OWNER" && shipment.owner_id === profile.id;
+  const isCustomer = isAgent || isOwner;
+  const base = customerBase(profile?.role);
+  const backTo = isAgent ? "/app/agent/trips" : isOwner ? "/app/owner" : roleHome(profile?.role);
+  const canBook =
+    isCustomer && !trip && ["DRAFT", "SUBMITTED", "CLEARANCE_IN_PROGRESS", "READY_FOR_TRANSPORT"].includes(shipment.status);
 
+  // Whoever accepted the driver's price pays for the trip.
   const canPay =
-    isAgent &&
     Boolean(tripPayment) &&
     tripPayment!.payer_id === profile?.id &&
     ["PENDING", "FAILED"].includes(tripPayment!.status);
@@ -172,7 +178,7 @@ export default function ShipmentDetail() {
       <nav className="flex items-center gap-2 text-sm text-muted-foreground" aria-label="Breadcrumb">
         <Link to={backTo} className="inline-flex items-center gap-1.5 hover:text-foreground">
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
-          {isAgent ? "Active Trips" : "My Shipments"}
+          {isAgent ? "Active Trips" : isOwner ? "My cargo" : "Back"}
         </Link>
         <span aria-hidden>›</span>
         <span className="font-mono font-semibold text-foreground tabular">{shipment.cargo_ref}</span>
@@ -197,6 +203,16 @@ export default function ShipmentDetail() {
             {isAgent && ["SUBMITTED", "CLEARANCE_IN_PROGRESS"].includes(shipment.status) ? (
               <Button onClick={() => void handleOperationalStatus("READY_FOR_TRANSPORT")} disabled={updateStatus.isPending}>
                 Mark ready for transport
+              </Button>
+            ) : null}
+            {canBook ? (
+              <Button asChild variant={isAgent && shipment.status !== "READY_FOR_TRANSPORT" ? "outline" : "default"}>
+                <Link to={`${base}/book?shipment=${shipment.id}`}>Book a truck</Link>
+              </Button>
+            ) : null}
+            {shipment.status === "TRUCK_REQUESTED" && isCustomer ? (
+              <Button asChild variant="outline">
+                <Link to={`${base}/requests`}>See drivers' prices</Link>
               </Button>
             ) : null}
             {canPay ? (
@@ -298,7 +314,7 @@ export default function ShipmentDetail() {
                 <dl className="min-w-0 space-y-1.5 text-sm">
                   <Row label="Driver" value={driver?.name ?? "Assigned"} />
                   <Row label="Phone" value={driver?.phone ?? "—"} mono />
-                  <Row label="Verification" value={driver?.verification ?? "—"} />
+                  <Row label="Verification" value={driver?.verification_status ?? "—"} />
                 </dl>
               </div>
               <div className="flex gap-3">
@@ -341,7 +357,7 @@ export default function ShipmentDetail() {
             ) : (
               <Button disabled variant="outline">
                 <CreditCard className="mr-2 h-4 w-4" />
-                Awaiting driver acceptance
+                {trip ? "Payment by the person who accepted the price" : "Waiting for you to accept a driver's price"}
               </Button>
             )}
           </div>

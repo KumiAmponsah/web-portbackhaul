@@ -24,7 +24,7 @@ export default function AvailableTrucks() {
   const driverByTruck = useMemo(() => {
     const map = new Map<string, { name: string | null; verification: string }>();
     for (const entry of Object.values(drivers ?? {})) {
-      if (entry.truckId) map.set(entry.truckId, { name: entry.name, verification: entry.verification });
+      if (entry.truckId) map.set(entry.truckId, { name: entry.name, verification: entry.verification_status });
     }
     return map;
   }, [drivers]);
@@ -51,7 +51,7 @@ export default function AvailableTrucks() {
         subtitle="Only trucks whose documents have been verified by platform administrators are shown."
         actions={
           <Button asChild>
-            <Link to="/app/agent/request-truck">Request a truck</Link>
+            <Link to="/app/agent/book">Request a truck</Link>
           </Button>
         }
       />

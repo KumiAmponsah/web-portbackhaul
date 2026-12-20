@@ -11,6 +11,7 @@ import { AuthProvider } from "@/hooks/use-auth";
 
 import AdminAuditLogs from "./pages/admin/AdminAuditLogs";
 import AdminDisputes from "./pages/admin/AdminDisputes";
+import AdminIncidents from "./pages/admin/AdminIncidents";
 import AdminIntegrations from "./pages/admin/AdminIntegrations";
 import AdminOverview from "./pages/admin/AdminOverview";
 import AdminPayments from "./pages/admin/AdminPayments";
@@ -27,14 +28,16 @@ import AccountStatusPage from "./pages/app/AccountStatus";
 import AgentTrips from "./pages/app/agent/AgentTrips";
 import AvailableTrucks from "./pages/app/agent/AvailableTrucks";
 import CompletedTrips from "./pages/app/agent/CompletedTrips";
-import MyTruckRequests from "./pages/app/agent/MyTruckRequests";
 import NewCargo from "./pages/app/agent/NewCargo";
-import RequestTruck from "./pages/app/agent/RequestTruck";
+import BookTruck from "./pages/app/customer/BookTruck";
+import OwnerHome from "./pages/app/customer/OwnerHome";
+import TransportRequests from "./pages/app/customer/TransportRequests";
 import { AppIndexRedirect, AppLayout } from "./pages/app/AppRouter";
 import DriverEarnings from "./pages/app/driver/DriverEarnings";
 import DriverHome from "./pages/app/driver/DriverHome";
 import DriverTrip from "./pages/app/driver/DriverTrip";
 import DriverTrips from "./pages/app/driver/DriverTrips";
+import DriverTruck from "./pages/app/driver/DriverTruck";
 import NotificationsPage from "./pages/app/Notifications";
 import ProfilePage from "./pages/app/Profile";
 import ShipmentDetail from "./pages/app/ShipmentDetail";
@@ -46,6 +49,7 @@ import Register from "./pages/auth/Register";
 import ResetPassword from "./pages/auth/ResetPassword";
 import VerifyEmail from "./pages/auth/VerifyEmail";
 import NotFound from "./pages/NotFound";
+import CargoOwners from "./pages/public/CargoOwners";
 import ClearingAgents from "./pages/public/ClearingAgents";
 import Contact from "./pages/public/Contact";
 import GhanaBurkinaFaso from "./pages/public/GhanaBurkinaFaso";
@@ -53,6 +57,7 @@ import Home from "./pages/public/Home";
 import HowItWorks from "./pages/public/HowItWorks";
 import { Privacy, Terms } from "./pages/public/Legal";
 import TemaPort from "./pages/public/TemaPort";
+import TruckDrivers from "./pages/public/TruckDrivers";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -79,16 +84,8 @@ const App = () => (
                 <Route path="/privacy" element={<Privacy />} />
                 <Route path="/terms" element={<Terms />} />
 
-                {/* Legacy marketing routes — kept as redirects so inbound links
-                    and bookmarks don't 404 after the role consolidation. */}
-                <Route
-                  path="/cargo-owners"
-                  element={<Navigate to="/clearing-agents" replace />}
-                />
-                <Route
-                  path="/truck-drivers"
-                  element={<Navigate to="/clearing-agents" replace />}
-                />
+                <Route path="/cargo-owners" element={<CargoOwners />} />
+                <Route path="/truck-drivers" element={<TruckDrivers />} />
               </Route>
 
               {/* ---------- authentication ---------- */}
@@ -150,13 +147,15 @@ const App = () => (
                   }
                 />
                 <Route
-                  path="agent/request-truck"
+                  path="agent/book"
                   element={
                     <AccessGuard roles={["CLEARING_AGENT"]} requireApproved>
-                      <RequestTruck />
+                      <BookTruck />
                     </AccessGuard>
                   }
                 />
+                {/* old address of the booking page */}
+                <Route path="agent/request-truck" element={<Navigate to="/app/agent/book" replace />} />
                 <Route
                   path="agent/available-trucks"
                   element={
@@ -174,17 +173,60 @@ const App = () => (
                   }
                 />
                 <Route
-                  path="agent/my-truck-requests"
+                  path="agent/requests"
                   element={
                     <AccessGuard roles={["CLEARING_AGENT"]} requireApproved>
-                      <MyTruckRequests />
+                      <TransportRequests />
                     </AccessGuard>
                   }
                 />
+                <Route path="agent/my-truck-requests" element={<Navigate to="/app/agent/requests" replace />} />
                 <Route
                   path="agent/completed"
                   element={
                     <AccessGuard roles={["CLEARING_AGENT"]} requireApproved>
+                      <CompletedTrips />
+                    </AccessGuard>
+                  }
+                />
+
+                {/* cargo owner */}
+                <Route
+                  path="owner"
+                  element={
+                    <AccessGuard roles={["CARGO_OWNER"]} requireApproved>
+                      <OwnerHome />
+                    </AccessGuard>
+                  }
+                />
+                <Route
+                  path="owner/book"
+                  element={
+                    <AccessGuard roles={["CARGO_OWNER"]} requireApproved>
+                      <BookTruck />
+                    </AccessGuard>
+                  }
+                />
+                <Route
+                  path="owner/requests"
+                  element={
+                    <AccessGuard roles={["CARGO_OWNER"]} requireApproved>
+                      <TransportRequests />
+                    </AccessGuard>
+                  }
+                />
+                <Route
+                  path="owner/trips"
+                  element={
+                    <AccessGuard roles={["CARGO_OWNER"]} requireApproved>
+                      <AgentTrips />
+                    </AccessGuard>
+                  }
+                />
+                <Route
+                  path="owner/completed"
+                  element={
+                    <AccessGuard roles={["CARGO_OWNER"]} requireApproved>
                       <CompletedTrips />
                     </AccessGuard>
                   }
@@ -204,6 +246,14 @@ const App = () => (
                   element={
                     <AccessGuard roles={["DRIVER"]} requireApproved>
                       <DriverTrips />
+                    </AccessGuard>
+                  }
+                />
+                <Route
+                  path="driver/truck"
+                  element={
+                    <AccessGuard roles={["DRIVER"]} requireApproved>
+                      <DriverTruck />
                     </AccessGuard>
                   }
                 />
@@ -243,6 +293,7 @@ const App = () => (
                 <Route path="drivers" element={<AdminDrivers />} />
                 <Route path="clearing-agents" element={<AdminClearingAgents />} />
                 <Route path="trips" element={<AdminTrips />} />
+                <Route path="incidents" element={<AdminIncidents />} />
                 <Route path="payments" element={<AdminPayments />} />
                 <Route path="disputes" element={<AdminDisputes />} />
                 <Route path="audit-logs" element={<AdminAuditLogs />} />

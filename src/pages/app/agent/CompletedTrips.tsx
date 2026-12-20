@@ -29,7 +29,7 @@ export default function CompletedTrips() {
 
   return (
     <div className="mx-auto w-full max-w-[1200px] animate-fade space-y-7">
-      <Seo title="Completed · PortBackhaul" description="Completed and delivered shipments." path="/app/agent/completed" noIndex />
+      <Seo title="Completed · PortBackhaul" description="Completed and delivered shipments." path="/app/completed" noIndex />
 
       <PageHeader eyebrow="Archive" title="Completed shipments" subtitle="Delivered, completed and cancelled records." />
 
