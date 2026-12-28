@@ -4,7 +4,10 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { PaymentTermsPanel } from "@/components/app/PaymentTerms";
+import { ShareTrackingPanel } from "@/components/app/ShareTracking";
 import { IncidentList } from "@/components/app/TripIncidents";
+import { TripProgress } from "@/components/app/TripProgress";
 import { MomoPaymentDialog, type MomoPaymentTarget } from "@/components/MomoPaymentDialog";
 import { PageHeader } from "@/components/PageHeader";
 import { QueryErrorState } from "@/components/QueryErrorState";
@@ -14,16 +17,15 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { useShipment } from "@/hooks/use-shipments";
-import { useTripPayment } from "@/hooks/use-trip-payment";
+import { useTripPaymentView } from "@/hooks/use-trip-payment";
 import { useConfirmLoading, useIssueDeliveryCode, useTripIncidents, useTripPeople } from "@/hooks/use-transport";
 import { useTrip, useTripHistory, useTripLocations } from "@/hooks/use-trips";
 import { useRoute } from "@/hooks/use-route";
 import { describeError } from "@/lib/errors";
 import { formatDateTime, formatGhs, formatTime } from "@/lib/format";
+import { METHOD_LABEL, PAYER_LABEL } from "@/lib/payment";
 import { CUSTOMER_ROLES, roleHome, type Role } from "@/lib/roles";
 import { statusLabel } from "@/lib/status";
-
-const PAID_STATUSES = ["PAID", "HELD", "RELEASED", "AUTHORIZED", "SUCCESS"];
 
 export default function TripDetail() {
   const { id } = useParams<{ id: string }>();
@@ -37,7 +39,7 @@ export default function TripDetail() {
   const { data: locations } = useTripLocations(id);
   const { data: people } = useTripPeople(id);
   const { data: incidents } = useTripIncidents(id);
-  const { data: tripPayment } = useTripPayment(trip?.id);
+  const { payment: tripPayment, view: payView } = useTripPaymentView(trip);
 
   const { data: route } = useRoute(
     trip?.pickup_lat && trip?.pickup_lng ? { lat: trip.pickup_lat, lng: trip.pickup_lng } : null,
@@ -56,9 +58,11 @@ export default function TripDetail() {
 
   const isCustomer = CUSTOMER_ROLES.includes(profile?.role as Role);
   const isAdmin = profile?.role === "ADMIN";
-  const canPay =
-    Boolean(tripPayment) && tripPayment!.payer_id === profile?.id && ["PENDING", "FAILED"].includes(tripPayment!.status);
-  const paymentSettled = Boolean(tripPayment) && PAID_STATUSES.includes(tripPayment!.status);
+  const isAgent = profile?.role === "CLEARING_AGENT" && trip?.clearing_agent_id === profile.id;
+  // The agent hands the goods over at the port. Old trips without an agent fall to the owner.
+  const confirmsLoading = isAgent || (isCustomer && Boolean(trip) && !trip!.clearing_agent_id);
+  const canPay = Boolean(payView?.canPayMomo);
+  const paymentSettled = Boolean(payView?.isPaid);
 
   function openPay() {
     if (!tripPayment || !trip) {
@@ -137,7 +141,9 @@ export default function TripDetail() {
     : trip.status === "DRIVER_ACCEPTED"
       ? { text: "The driver is on the way to the pickup point. You'll be notified when they arrive." }
       : trip.status === "DRIVER_ARRIVED"
-        ? {
+        ? !confirmsLoading
+          ? { text: "The truck is at the pickup point. Your clearing agent confirms when it is loaded." }
+          : {
             text: "The driver is at the pickup point. Check the driver's QR code, then confirm when loading starts or is finished.",
             action: (
               <div className="flex flex-wrap gap-2">
@@ -152,7 +158,9 @@ export default function TripDetail() {
             ),
           }
         : trip.status === "LOADING"
-          ? {
+          ? !confirmsLoading
+            ? { text: "Your goods are being loaded. Your clearing agent confirms when the truck is full." }
+            : {
               text: "Loading is in progress. Confirm when the truck is fully loaded so the driver can leave.",
               action: (
                 <Button onClick={() => void handleLoading(true)} disabled={confirmLoading.isPending}>
@@ -213,12 +221,16 @@ export default function TripDetail() {
             {paymentSettled ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-status-verified/40 bg-status-verified-bg px-3 py-1.5 text-xs font-semibold text-status-verified">
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
-                Paid
+                {payView!.statusText}
               </span>
             ) : null}
           </div>
         }
       />
+
+      <section className="panel p-6">
+        <TripProgress status={trip.status} />
+      </section>
 
       {canPay ? (
         <div className="panel flex flex-wrap items-center justify-between gap-3 border-primary/40 bg-primary/5 p-5">
@@ -230,6 +242,13 @@ export default function TripDetail() {
             <CreditCard className="mr-2 h-4 w-4" />
             Pay now
           </Button>
+        </div>
+      ) : null}
+
+      {payView && !payView.isPaid && payView.isMine && payView.isCash ? (
+        <div className="panel border-primary/40 bg-primary/5 p-5 text-sm">
+          <span className="font-semibold">You pay in cash.</span> Give {formatGhs(Number(tripPayment!.amount_ghs))} to the driver
+          and ask them to tap "I have received the cash" before you leave them. It then shows here as paid.
         </div>
       ) : null}
 
@@ -345,20 +364,24 @@ export default function TripDetail() {
                 </a>
               </Button>
             ) : null}
-            {isAdmin && people?.customer_phone ? (
-              <p className="mt-3 text-xs text-muted-foreground">
-                Customer: {people.customer_name} · {people.customer_phone}
-              </p>
-            ) : null}
+            {isAdmin || profile?.role === "CARGO_OWNER" ? <Contact label="Clearing agent" name={people?.agent_name} phone={people?.agent_phone} /> : null}
+            {isAdmin ? <Contact label="Cargo owner" name={people?.customer_name} phone={people?.customer_phone} /> : null}
           </section>
 
           <section className="panel p-5">
             <h2 className="text-base font-bold">Payment</h2>
             <dl className="mt-3 space-y-2 text-sm">
               <Row label="Amount" value={tripPayment ? formatGhs(Number(tripPayment.amount_ghs)) : "—"} mono />
-              <Row label="Status" value={tripPayment ? statusLabel(tripPayment.status) : "Not created yet"} />
-              <Row label="Reference" value={tripPayment?.provider_reference ?? "—"} mono />
+              <Row label="Paid by" value={payView?.isMine ? "You" : payView?.payer ? PAYER_LABEL[payView.payer] : "—"} />
+              <Row label="Method" value={payView ? METHOD_LABEL[payView.method] : "—"} />
+              <Row label="Status" value={payView?.statusText ?? "Not created yet"} />
+              {payView?.isCash ? null : <Row label="Reference" value={tripPayment?.provider_reference ?? "—"} mono />}
             </dl>
+            {isAgent && payView && !payView.isPaid ? (
+              <div className="mt-4 border-t border-border pt-4">
+                <PaymentTermsPanel shipmentId={trip.shipment_id} />
+              </div>
+            ) : null}
             {canPay ? (
               <Button className="mt-4 w-full" onClick={openPay}>
                 <CreditCard className="mr-2 h-4 w-4" />
@@ -366,6 +389,13 @@ export default function TripDetail() {
               </Button>
             ) : null}
           </section>
+
+          {isAgent && trip.status !== "CANCELLED" ? (
+            <section className="panel p-5">
+              <h2 className="mb-3 text-base font-bold">Cargo owner tracking</h2>
+              <ShareTrackingPanel shipmentId={trip.shipment_id} cargoRef={shipment?.cargo_ref ?? trip.trip_ref} />
+            </section>
+          ) : null}
 
           {shipment ? (
             <Button asChild variant="outline" className="w-full">
@@ -395,5 +425,22 @@ function Row({ label, value, mono = false }: { label: string; value: string; mon
       <dt className="shrink-0 text-muted-foreground">{label}</dt>
       <dd className={`min-w-0 truncate text-right font-medium ${mono ? "font-mono tabular" : ""}`}>{value}</dd>
     </div>
+  );
+}
+
+function Contact({ label, name, phone }: { label: string; name: string | null | undefined; phone: string | null | undefined }) {
+  if (!name && !phone) return null;
+  return (
+    <p className="mt-3 text-sm text-muted-foreground">
+      {label}: {name ?? "—"}
+      {phone ? (
+        <>
+          {" · "}
+          <a href={`tel:${phone}`} className="font-medium text-primary hover:underline">
+            {phone}
+          </a>
+        </>
+      ) : null}
+    </p>
   );
 }

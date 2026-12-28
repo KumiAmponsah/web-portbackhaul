@@ -52,6 +52,17 @@ export const ERROR_MESSAGES: Record<string, string> = {
   DESCRIPTION_REQUIRED: "Describe the cargo or the problem.",
   CAPACITY_REQUIRED: "Enter the truck capacity in tons.",
   REGISTRATION_REQUIRED: "Enter the truck registration number.",
+  AGENT_REQUESTS_TRUCK: "Only a clearing agent can request a truck. Send this cargo to your clearing agent.",
+  AGENT_CONFIRMS_LOADING: "The clearing agent confirms loading for this trip.",
+  PAYER_REQUIRED: "Choose who pays (clearing agent or cargo owner) and how, before accepting a price.",
+  OWNER_NOT_LINKED:
+    "The cargo owner can't pay by mobile money until their account is approved and linked to this cargo. Share tracking with them first, or choose another way to pay.",
+  OWNER_EMAIL_INVALID: "Enter the cargo owner's email address.",
+  OWNER_EMAIL_WRONG_ROLE: "That email belongs to an account that is not a cargo owner. Ask the owner for the email they track cargo with.",
+  TRACKING_LOCKED: "The cargo owner can't be changed: they sent this cargo themselves, or it is already being loaded.",
+  ALREADY_PAID: "This job is already paid, so the payment arrangement can't change.",
+  PAYMENT_IN_PROGRESS: "A mobile money payment is in progress for this job. Wait for it to finish, then try again.",
+  NOT_A_CASH_JOB: "This job is paid by mobile money, not cash.",
   OTP_LOCKED: "Too many wrong codes. Ask the customer to issue a new delivery code.",
 };
 

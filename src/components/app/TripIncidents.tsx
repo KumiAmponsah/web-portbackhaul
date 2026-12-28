@@ -27,7 +27,7 @@ import {
 import { describeError } from "@/lib/errors";
 import { formatDateTime } from "@/lib/format";
 
-/** Driver tells the customer and the administrators that something is wrong with the truck or trip. */
+/** Driver tells the clearing agent, the cargo owner and the administrators that something is wrong with the truck or trip. */
 export function ReportProblemDialog({
   tripId,
   open,
@@ -60,7 +60,7 @@ export function ReportProblemDialog({
         lat: position?.lat ?? null,
         lng: position?.lng ?? null,
       });
-      toast.success("Problem reported. The customer and PortBackhaul have been notified.");
+      toast.success("Problem reported. The clearing agent, the cargo owner and PortBackhaul have been notified.");
       setDescription("");
       setLocationText("");
       setCanContinue(false);
@@ -79,7 +79,7 @@ export function ReportProblemDialog({
             Report a problem
           </DialogTitle>
           <DialogDescription>
-            The customer and the PortBackhaul team are told straight away, with your last location. Report any stop or
+            The clearing agent, the cargo owner and the PortBackhaul team are told straight away, with your last location. Report any stop or
             route change here so nobody thinks the cargo is being diverted.
           </DialogDescription>
         </DialogHeader>

@@ -38,6 +38,7 @@ import {
   useWithdrawQuote,
   type DriverJob,
 } from "@/hooks/use-transport";
+import { PAYER_LABEL } from "@/lib/payment";
 import { describeError } from "@/lib/errors";
 import { formatDateTime, formatGhs, formatWeight } from "@/lib/format";
 
@@ -117,7 +118,7 @@ export default function DriverHome() {
     { done: driverVerified, label: "Driver licence verified", hint: "Upload your licence under Profile & documents.", to: "/app/profile" },
     { done: Boolean(truck), label: "Truck added", hint: "Add your truck's registration, type and capacity.", to: "/app/driver/truck" },
     { done: truckApproved, label: "Truck approved", hint: truck?.verification_status === "REJECTED" ? "Your truck was not approved. Check the details and save again." : "An administrator checks your truck details.", to: "/app/driver/truck" },
-    { done: Boolean(recipient), label: "Mobile money payout set up", hint: "Customers can't pay you until this is set.", to: "/app/driver/earnings" },
+    { done: Boolean(recipient), label: "Mobile money payout set up", hint: "Nobody can pay you by mobile money until this is set.", to: "/app/driver/earnings" },
   ];
   const outstanding = checklist.filter((c) => !c.done);
 
@@ -224,7 +225,7 @@ export default function DriverHome() {
             <EmptyState
               icon={Truck}
               title="No active trip"
-              description="Send your price on a job below. When the customer accepts it, your trip starts here."
+              description="Send your price on a job below. When the clearing agent accepts it, your trip starts here."
             />
           </div>
         )}
@@ -307,7 +308,7 @@ export default function DriverHome() {
   );
 }
 
-/** One job. The driver types their own price; the customer then picks a driver. */
+/** One job. The driver types their own price; the clearing agent then picks a driver. */
 function JobCard({ job }: { job: DriverJob }) {
   const submit = useSubmitQuote();
   const withdraw = useWithdrawQuote();
@@ -326,7 +327,7 @@ function JobCard({ job }: { job: DriverJob }) {
     }
     try {
       await submit.mutateAsync({ assignmentId: job.assignment_id, amount: value, note: note.trim() || undefined });
-      toast.success(quoted ? "Price updated." : "Price sent. You'll be notified if the customer accepts.");
+      toast.success(quoted ? "Price updated." : "Price sent. You'll be notified if the clearing agent accepts.");
       setEditing(false);
     } catch (error) {
       toast.error(describeError(error));
@@ -384,6 +385,12 @@ function JobCard({ job }: { job: DriverJob }) {
         <Field label="Pickup" value={formatDateTime(job.pickup_at)} />
       </dl>
 
+      {job.payer && job.payment_method ? (
+        <p className="mt-3 text-sm">
+          <span className="font-semibold">Payment:</span> {PAYER_LABEL[job.payer].toLowerCase()} pays{" "}
+          {job.payment_method === "CASH" ? "you in cash" : "by mobile money"}
+        </p>
+      ) : null}
       {job.notes ? <p className="mt-3 rounded-md bg-muted/60 p-3 text-sm text-muted-foreground">{job.notes}</p> : null}
 
       {editing ? (
@@ -404,7 +411,7 @@ function JobCard({ job }: { job: DriverJob }) {
               />
             </div>
             <div>
-              <Label htmlFor={`note-${job.assignment_id}`}>Note for the customer (optional)</Label>
+              <Label htmlFor={`note-${job.assignment_id}`}>Note for the clearing agent (optional)</Label>
               <Textarea
                 id={`note-${job.assignment_id}`}
                 className="mt-1 min-h-12"
@@ -436,7 +443,7 @@ function JobCard({ job }: { job: DriverJob }) {
       ) : (
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <p className="flex-1 text-sm text-muted-foreground">
-            Waiting for the customer to choose. You'll get a notification if they accept your price.
+            Waiting for the clearing agent to choose. You'll get a notification if they accept your price.
           </p>
           <Button variant="outline" onClick={() => setEditing(true)} disabled={busy}>
             Change price

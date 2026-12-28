@@ -28,7 +28,7 @@ export default function ClearingAgents() {
           Find the right truck in minutes, not hours of calls
         </h1>
         <p className="mt-6 max-w-2xl text-lg leading-relaxed text-white/70">
-          Register cargo, request a truck that actually fits the load, and watch every job you're responsible for from
+          Register cargo, request a truck that actually fits the load, and share live tracking with the cargo owner from
           one operational dashboard.
         </p>
         <div className="mt-9 flex flex-wrap gap-3">
@@ -67,13 +67,14 @@ export default function ClearingAgents() {
           </FeatureCard>
           <FeatureCard icon={Bell} title="Drivers send their prices">
             Matching drivers see the route, cargo, weight and pickup time and send their own price. You accept the one
-            you want, and the trip is created.
+            you want, name who pays, and the trip is created.
           </FeatureCard>
           <FeatureCard icon={Truck} title="Monitor loading and transit">
             Loading is confirmed by scanning the trip QR code. You see each confirmation as it happens.
           </FeatureCard>
-          <FeatureCard icon={Users} title="One view of every job">
-            Filter across clearance in progress, ready for transport, truck requested, truck assigned and in transit.
+          <FeatureCard icon={Users} title="Owners track with you">
+            Add the cargo owner's email and they follow the same driver, truck and live map as you. Fewer calls asking where
+            the goods are.
           </FeatureCard>
           <FeatureCard icon={ShieldCheck} title="Only verified carriers">
             Trucks and drivers must pass document verification before they appear in your matching results.

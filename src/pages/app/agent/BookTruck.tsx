@@ -3,6 +3,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
+import { CargoTypeSelect, PlaceField } from "@/components/app/CargoFields";
+import { PaymentTermsFields } from "@/components/app/PaymentTerms";
 import { LocationPicker, type PickedLocation } from "@/components/map/LocationPicker";
 import { RoutePreviewMap } from "@/components/map/RoutePreviewMap";
 import { PageHeader } from "@/components/PageHeader";
@@ -10,37 +12,23 @@ import { Seo } from "@/components/Seo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useAuth } from "@/hooks/use-auth";
 import { useMatchedTrucks } from "@/hooks/use-assignments";
 import { useRoute } from "@/hooks/use-route";
 import { useShipment } from "@/hooks/use-shipments";
-import { useBookTransport, useClearingAgentOptions } from "@/hooks/use-transport";
+import { useBookTransport, useShipmentTerms } from "@/hooks/use-transport";
 import { describeError } from "@/lib/errors";
-import { customerBase } from "@/lib/roles";
+import type { Payer, PaymentMethod } from "@/lib/payment";
 import { TRUCK_TYPES } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
-const CARGO_CATEGORIES = [
-  { value: "GENERAL", label: "General cargo" },
-  { value: "CONTAINERISED", label: "Containerised goods" },
-  { value: "BULK", label: "Bulk cargo (cement, grain, etc.)" },
-  { value: "REFRIGERATED", label: "Refrigerated goods" },
-  { value: "HAZARDOUS", label: "Hazardous materials" },
-  { value: "LIQUID", label: "Liquid cargo (fuel, water, etc.)" },
-  { value: "VEHICLE", label: "Vehicles" },
-] as const;
-
 /**
- * Book a truck. Used by cargo owners and clearing agents.
- * There is no price here: drivers send their own prices and the customer picks one.
+ * Request a truck. Clearing agents only. There is no price here: drivers send
+ * their own prices and the agent picks one. The agent also names the one payer
+ * and can share tracking with the cargo owner.
  */
 export default function BookTruck() {
-  const { profile } = useAuth();
-  const isOwner = profile?.role === "CARGO_OWNER";
-  const base = customerBase(profile?.role);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const shipmentId = searchParams.get("shipment");
@@ -48,10 +36,10 @@ export default function BookTruck() {
 
   const book = useBookTransport();
 
-  // Owners can hand the cargo to a clearing agent, who books the truck after clearance.
-  const [handling, setHandling] = useState<"self" | "agent">("self");
-  const [agentId, setAgentId] = useState<string>("");
-  const agents = useClearingAgentOptions(isOwner && !shipmentId);
+  const { data: terms } = useShipmentTerms(shipmentId);
+  const [payer, setPayer] = useState<Payer | null>(null);
+  const [method, setMethod] = useState<PaymentMethod | null>(null);
+  const [ownerEmail, setOwnerEmail] = useState("");
 
   const [category, setCategory] = useState<string>(searchParams.get("category") ?? "GENERAL");
   const [description, setDescription] = useState("");
@@ -81,15 +69,20 @@ export default function BookTruck() {
     if (existing.weight_kg) setCapacity((v) => (v === "20" ? String(Math.max(1, Math.ceil(existing.weight_kg! / 1000))) : v));
   }, [existing]);
 
+  useEffect(() => {
+    setPayer((v) => v ?? terms?.payer ?? null);
+    setMethod((v) => v ?? terms?.payment_method ?? null);
+  }, [terms?.payer, terms?.payment_method]);
+
   const capacityNumber = Number(capacity) || 0;
-  const handOff = isOwner && !shipmentId && handling === "agent";
+  const ownerKnown = Boolean(terms && terms.owner_state !== "NONE");
 
   const matches = useMatchedTrucks({
     truckType,
     capacity: capacityNumber,
     lat: pickedOrigin?.lat,
     lng: pickedOrigin?.lng,
-    enabled: capacityNumber > 0 && !handOff,
+    enabled: capacityNumber > 0,
   });
 
   const { data: route, isFetching: routing } = useRoute(
@@ -118,26 +111,26 @@ export default function BookTruck() {
       toast.error("Enter or pick both the pickup point and the destination.");
       return;
     }
-    if (handOff && !agentId) {
-      toast.error("Choose the clearing agent who will handle this cargo.");
-      return;
-    }
-    if (!handOff && !pickupDate) {
+    if (!pickupDate) {
       toast.error("Choose a pickup date.");
       return;
     }
-    if (!handOff && capacityNumber <= 0) {
+    if (capacityNumber <= 0) {
       toast.error("Enter the truck capacity in tons.");
       return;
     }
+    if (!payer || !method) {
+      toast.error("Choose who pays, and whether it is mobile money or cash.");
+      return;
+    }
 
-    const pickupAt = pickupDate ? new Date(`${pickupDate}T${pickupTime || "07:00"}:00`).toISOString() : null;
+    const pickupAt = new Date(`${pickupDate}T${pickupTime || "07:00"}:00`).toISOString();
     try {
-      const result = await book.mutateAsync({
+      await book.mutateAsync({
         shipmentId,
         truckType,
-        capacity: capacityNumber > 0 ? capacityNumber : 1,
-        pickupAt: pickupAt ?? new Date().toISOString(),
+        capacity: capacityNumber,
+        pickupAt,
         origin: origin.trim(),
         destination: destination.trim(),
         cargoType: category,
@@ -151,20 +144,17 @@ export default function BookTruck() {
         destinationLat: pickedDestination?.lat ?? null,
         destinationLng: pickedDestination?.lng ?? null,
         notes: notes.trim() || null,
-        truckId: handOff ? null : preferredTruck,
-        clearingAgentId: handOff ? agentId : null,
+        truckId: preferredTruck,
+        payer,
+        paymentMethod: method,
+        ownerEmail: ownerKnown ? null : ownerEmail.trim() || null,
       });
-      if (!result.assignment_id) {
-        toast.success("Cargo sent to your clearing agent. They will book the truck after clearance.");
-        navigate(`/app/shipments/${result.shipment_id}`);
-      } else {
-        toast.success(
-          preferredTruck
-            ? "Request sent to the driver you chose. You'll be notified when they send their price."
-            : "Request sent. Matching drivers will send their prices.",
-        );
-        navigate(`${base}/requests`);
-      }
+      toast.success(
+        preferredTruck
+          ? "Request sent to the driver you chose. You'll be notified when they send their price."
+          : "Request sent. Matching drivers will send their prices.",
+      );
+      navigate("/app/agent/requests");
     } catch (error) {
       toast.error(describeError(error, "Could not send the truck request."));
     }
@@ -172,61 +162,16 @@ export default function BookTruck() {
 
   return (
     <div className="mx-auto w-full max-w-[1400px] animate-fade space-y-7">
-      <Seo title="Book a truck · PortBackhaul" description="Book a verified truck for your cargo." path={`${base}/book`} noIndex />
+      <Seo title="Request a truck · PortBackhaul" description="Request a verified truck for cargo you are clearing." path="/app/agent/book" noIndex />
 
       <PageHeader
-        eyebrow={isOwner ? "Cargo owner" : "Clearing agent"}
-        title={existing ? `Book a truck for ${existing.cargo_ref}` : "Book a truck"}
-        subtitle="Tell us about the goods and the route. Verified drivers send their prices, and you choose one."
+        eyebrow="Clearing agent"
+        title={existing ? `Request a truck for ${existing.cargo_ref}` : "Request a truck"}
+        subtitle="Describe the goods and the route, say who pays, and share tracking with the cargo owner."
       />
 
       <form onSubmit={(e) => void handleSubmit(e)} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="space-y-6">
-          {isOwner && !shipmentId ? (
-            <section className="panel p-6">
-              <h2 className="text-lg font-bold">Who arranges the truck?</h2>
-              <RadioGroup value={handling} onValueChange={(v) => setHandling(v as "self" | "agent")} className="mt-4 space-y-2">
-                <label className="flex cursor-pointer items-start gap-3 rounded-md border border-border p-3">
-                  <RadioGroupItem value="self" className="mt-1" />
-                  <span>
-                    <span className="font-semibold">I'll book the truck myself</span>
-                    <span className="block text-sm text-muted-foreground">The goods are cleared, or I don't need an agent.</span>
-                  </span>
-                </label>
-                <label className="flex cursor-pointer items-start gap-3 rounded-md border border-border p-3">
-                  <RadioGroupItem value="agent" className="mt-1" />
-                  <span>
-                    <span className="font-semibold">My clearing agent clears the goods first</span>
-                    <span className="block text-sm text-muted-foreground">
-                      The agent sees this cargo, handles clearance and books the truck. You can follow everything here.
-                    </span>
-                  </span>
-                </label>
-              </RadioGroup>
-              {handling === "agent" ? (
-                <div className="mt-4 space-y-1.5">
-                  <Label>Clearing agent</Label>
-                  <Select value={agentId} onValueChange={setAgentId}>
-                    <SelectTrigger>
-                      <SelectValue placeholder={agents.isLoading ? "Loading agents…" : "Choose a clearing agent"} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(agents.data ?? []).map((a) => (
-                        <SelectItem key={a.profile_id} value={a.profile_id}>
-                          {a.company_name}
-                          {a.office_location ? ` · ${a.office_location}` : ""}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {agents.data && agents.data.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">No approved clearing agents yet. Book the truck yourself for now.</p>
-                  ) : null}
-                </div>
-              ) : null}
-            </section>
-          ) : null}
-
           <section className="panel p-6">
             <h2 className="text-lg font-bold">The goods</h2>
             {shipmentId ? (
@@ -254,21 +199,7 @@ export default function BookTruck() {
                   />
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label>Cargo type</Label>
-                    <Select value={category} onValueChange={setCategory}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {CARGO_CATEGORIES.map((c) => (
-                          <SelectItem key={c.value} value={c.value}>
-                            {c.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+                  <CargoTypeSelect value={category} onChange={setCategory} />
                   <div className="space-y-1.5">
                     <Label htmlFor="weight">Weight (kg, optional)</Label>
                     <Input id="weight" type="number" min={0} value={weight} onChange={(e) => setWeight(e.target.value)} />
@@ -277,8 +208,6 @@ export default function BookTruck() {
                     <Label htmlFor="container">Container number (optional)</Label>
                     <Input id="container" className="uppercase" value={container} onChange={(e) => setContainer(e.target.value)} />
                   </div>
-                  {!isOwner ? (
-                    <>
                       <div className="space-y-1.5">
                         <Label htmlFor="consignee">Consignee name (optional)</Label>
                         <Input id="consignee" value={consigneeName} onChange={(e) => setConsigneeName(e.target.value)} />
@@ -292,8 +221,6 @@ export default function BookTruck() {
                           onChange={(e) => setConsigneeContact(e.target.value)}
                         />
                       </div>
-                    </>
-                  ) : null}
                 </div>
               </div>
             )}
@@ -336,8 +263,6 @@ export default function BookTruck() {
                 />
               ) : null}
 
-              {!handOff ? (
-                <>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label>Truck type</Label>
@@ -374,8 +299,6 @@ export default function BookTruck() {
                       <Input id="pickup-time" type="time" value={pickupTime} onChange={(e) => setPickupTime(e.target.value)} />
                     </div>
                   </div>
-                </>
-              ) : null}
 
               <div className="space-y-1.5">
                 <Label htmlFor="notes">Notes for the driver (optional)</Label>
@@ -392,7 +315,45 @@ export default function BookTruck() {
         </div>
 
         <div className="space-y-6">
-          {!handOff ? (
+          <section className="panel p-6">
+            <h2 className="text-lg font-bold">Payment</h2>
+            <p className="mb-4 mt-1.5 text-sm text-muted-foreground">
+              One person pays the driver's price, never both. Drivers see this before they send a price.
+            </p>
+            <PaymentTermsFields payer={payer} method={method} onPayer={setPayer} onMethod={setMethod} />
+          </section>
+
+          <section className="panel p-6">
+            <h2 className="text-lg font-bold">Share tracking with the cargo owner</h2>
+            {ownerKnown ? (
+              <p className="mt-1.5 text-sm text-muted-foreground">
+                Already shared with {terms?.owner_name ?? terms?.owner_email ?? "the cargo owner"}.
+              </p>
+            ) : (
+              <div className="mt-1.5 space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  The owner then sees the goods, the driver, the truck and the live map, just as you do. You can also do this
+                  later.
+                </p>
+                <div className="space-y-1.5">
+                  <Label htmlFor="owner-email">Cargo owner's email{payer === "OWNER" && method === "MOMO" ? "" : " (optional)"}</Label>
+                  <Input
+                    id="owner-email"
+                    type="email"
+                    value={ownerEmail}
+                    onChange={(e) => setOwnerEmail(e.target.value)}
+                    placeholder="owner@example.com"
+                  />
+                  {payer === "OWNER" && method === "MOMO" ? (
+                    <p className="text-xs text-status-pending">
+                      The owner needs their own approved account to pay by mobile money before you can accept a price.
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            )}
+          </section>
+
             <section className="panel p-6">
               <h2 className="text-lg font-bold">Choose a driver (optional)</h2>
               <p className="mt-1.5 text-sm text-muted-foreground">
@@ -442,24 +403,22 @@ export default function BookTruck() {
                 )}
               </div>
             </section>
-          ) : null}
 
           <div className="flex items-start gap-2.5 rounded-lg border border-status-progress/25 bg-status-progress-bg p-4">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-status-progress" aria-hidden />
             <p className="text-sm leading-relaxed text-status-progress">
-              {handOff
-                ? "Your clearing agent is notified. After clearance they request the truck, and you can see the prices and the trip."
-                : "Drivers set the transport price. You'll see each price with the driver's truck and trip record, then accept one and pay by mobile money. The driver's phone number is shown once you accept."}
+              Drivers set the transport price. You see each price with the driver's truck and trip record, then accept one. The
+              driver's phone number is shown to you and the cargo owner once you accept.
             </p>
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
             <Button type="button" variant="outline" asChild>
-              <Link to={`${base}/requests`}>My requests</Link>
+              <Link to="/app/agent/requests">My requests</Link>
             </Button>
             <Button type="submit" size="lg" disabled={book.isPending || (Boolean(shipmentId) && !existing)}>
               {book.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-              {handOff ? "Send to clearing agent" : "Send truck request"}
+              Send truck request
             </Button>
           </div>
         </div>
@@ -474,37 +433,6 @@ export default function BookTruck() {
         initial={pickerTarget === "origin" ? pickedOrigin : pickerTarget === "destination" ? pickedDestination : null}
         onConfirm={handlePickerConfirm}
       />
-    </div>
-  );
-}
-
-function PlaceField({
-  id,
-  label,
-  value,
-  onChange,
-  picked,
-  onPick,
-  placeholder,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  picked: boolean;
-  onPick: () => void;
-  placeholder: string;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <div className="flex gap-2">
-        <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
-        <Button type="button" variant="outline" onClick={onPick} className="shrink-0">
-          <MapPin className={cn("mr-1.5 h-4 w-4", picked ? "text-emerald-600" : "")} aria-hidden />
-          {picked ? "On map" : "Pick on map"}
-        </Button>
-      </div>
     </div>
   );
 }

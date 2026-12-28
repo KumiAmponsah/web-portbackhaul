@@ -83,10 +83,11 @@ export async function authorize(
   if (error || !profile) throw new AppError("ROLE_NOT_AUTHORIZED", 403);
 
   if (options.requireApproved !== false) {
-    if (profile.account_status === "PENDING") throw new AppError("ACCOUNT_PENDING", 403);
     if (profile.account_status === "REJECTED") throw new AppError("ACCOUNT_REJECTED", 403);
     if (profile.account_status === "SUSPENDED") throw new AppError("ACCOUNT_SUSPENDED", 403);
     if (profile.account_status === "BLOCKED") throw new AppError("ACCOUNT_BLOCKED", 403);
+    // PENDING_APPROVAL, UNDER_REVIEW and anything unexpected.
+    if (profile.account_status !== "APPROVED") throw new AppError("ACCOUNT_PENDING", 403);
   }
 
   if (options.roles && !options.roles.includes(profile.role)) {

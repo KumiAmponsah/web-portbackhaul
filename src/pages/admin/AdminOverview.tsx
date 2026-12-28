@@ -50,7 +50,7 @@ export default function AdminOverview() {
           <section>
             <h2 className="eyebrow mb-3">Accounts</h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Metric icon={UserCheck} label="Pending approval" value={data?.pending_users ?? 0} to="/admin/users?status=PENDING" tone="pending" />
+              <Metric icon={UserCheck} label="Pending approval" value={data?.pending_users ?? 0} to="/admin/users?status=PENDING_APPROVAL" tone="pending" />
               <Metric icon={Users} label="Approved users" value={data?.approved_users ?? 0} to="/admin/users?status=APPROVED" tone="verified" />
               <Metric icon={ShieldAlert} label="Blocked" value={data?.blocked_users ?? 0} to="/admin/users?status=BLOCKED" tone="danger" />
               <Metric icon={Users} label="Total users" value={data?.total_users ?? 0} to="/admin/users" />

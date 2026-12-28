@@ -3,7 +3,7 @@ import { describeError } from "@/lib/errors";
 
 /**
  * Calls a database function that is not in the generated types yet (added by
- * supabase/migrations/20261220120000_cargo_owner_quotes_incidents.sql).
+ * the files in supabase/migrations).
  * Throws a readable error.
  */
 export async function callRpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {

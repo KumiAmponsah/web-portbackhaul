@@ -4,9 +4,10 @@ import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { callRpc } from "@/integrations/supabase/rpc";
 import { describeError } from "@/lib/errors";
+import type { Payer, PaymentMethod } from "@/lib/payment";
 
 /* ------------------------------------------------------------------ */
-/*  Booking transport (cargo owner / clearing agent)                   */
+/*  Requesting a truck (clearing agent), sending cargo (cargo owner)   */
 /* ------------------------------------------------------------------ */
 
 export interface BookTransportInput {
@@ -29,12 +30,15 @@ export interface BookTransportInput {
   notes?: string | null;
   truckId?: string | null;
   clearingAgentId?: string | null;
+  payer?: Payer | null;
+  paymentMethod?: PaymentMethod | null;
+  ownerEmail?: string | null;
 }
 
 function refreshTransport(queryClient: QueryClient) {
   for (const key of [
     "shipments", "shipment", "assignments", "my-assignments", "transport-quotes", "driver-jobs", "trips", "trip",
-    "trip-history", "trip-payment", "payments",
+    "trip-history", "trip-people", "trip-payment", "payments", "shipment-terms",
   ]) {
     void queryClient.invalidateQueries({ queryKey: [key] });
   }
@@ -64,6 +68,9 @@ export function useBookTransport() {
         p_notes: input.notes ?? null,
         p_truck_id: input.truckId ?? null,
         p_clearing_agent_id: input.clearingAgentId ?? null,
+        p_payer: input.payer ?? null,
+        p_payment_method: input.paymentMethod ?? null,
+        p_owner_email: input.ownerEmail ?? null,
       }),
     onSuccess: () => refreshTransport(queryClient),
   });
@@ -148,12 +155,72 @@ export interface ClearingAgentOption {
   office_location: string | null;
 }
 
-export function useClearingAgentOptions(enabled: boolean) {
+export function useClearingAgentOptions() {
   return useQuery({
     queryKey: ["clearing-agent-options"],
-    enabled,
     staleTime: 5 * 60_000,
     queryFn: () => callRpc<ClearingAgentOption[]>("list_clearing_agents"),
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/*  Who tracks the cargo and who pays                                  */
+/* ------------------------------------------------------------------ */
+
+export interface ShipmentTerms {
+  payer: Payer | null;
+  payment_method: PaymentMethod | null;
+  /** INVITED: the owner has no approved account yet. It links by itself when they do. */
+  owner_state: "NONE" | "INVITED" | "LINKED";
+  owner_email: string | null;
+  owner_name: string | null;
+  owner_phone: string | null;
+  agent_name: string | null;
+  agent_phone: string | null;
+  owner_can_change: boolean;
+}
+
+export function useShipmentTerms(shipmentId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["shipment-terms", shipmentId],
+    enabled: Boolean(shipmentId),
+    refetchOnWindowFocus: true,
+    queryFn: () => callRpc<ShipmentTerms | null>("shipment_terms", { p_shipment_id: shipmentId }),
+  });
+}
+
+export function useSetPaymentTerms() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ shipmentId, payer, method }: { shipmentId: string; payer: Payer; method: PaymentMethod }) =>
+      callRpc<void>("set_payment_terms", { p_shipment_id: shipmentId, p_payer: payer, p_method: method }),
+    onSuccess: () => refreshTransport(queryClient),
+  });
+}
+
+export function useShareTracking() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ shipmentId, email }: { shipmentId: string; email: string }) =>
+      callRpc<"LINKED" | "INVITED">("share_tracking", { p_shipment_id: shipmentId, p_owner_email: email }),
+    onSuccess: () => refreshTransport(queryClient),
+  });
+}
+
+export function useConfirmCashReceived() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (tripId: string) => callRpc<void>("confirm_cash_received", { p_trip_id: tripId }),
+    onSuccess: () => refreshTransport(queryClient),
+  });
+}
+
+export function useSendCargoToAgent() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ shipmentId, agentId }: { shipmentId: string; agentId: string }) =>
+      callRpc<void>("send_cargo_to_agent", { p_shipment_id: shipmentId, p_agent_id: agentId }),
+    onSuccess: () => refreshTransport(queryClient),
   });
 }
 
@@ -230,6 +297,8 @@ export interface DriverJob {
   quote_amount_ghs: number | null;
   quote_note: string | null;
   quote_status: "PENDING" | "ACCEPTED" | "REJECTED" | "WITHDRAWN" | null;
+  payer?: Payer | null;
+  payment_method?: PaymentMethod | null;
 }
 
 export function useDriverJobs(enabled = true) {

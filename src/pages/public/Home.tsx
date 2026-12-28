@@ -74,7 +74,7 @@ export default function Home() {
             </h1>
 
             <p className="mt-6 max-w-2xl text-lg leading-relaxed text-white/70">
-              PortBackhaul gives clearing agents and drivers one shared record of every shipment — from the moment
+              PortBackhaul gives clearing agents, cargo owners and drivers one shared record of every shipment — from the moment
               cargo is booked to the moment delivery is confirmed and the carrier is paid.
             </p>
 
@@ -106,9 +106,9 @@ export default function Home() {
           <div className="mt-16 border-t border-white/10 pt-10">
             <StatRow
               items={[
-                { value: "2", label: "Roles coordinated on one record" },
+                { value: "3", label: "Roles coordinated on one record" },
                 { value: "100%", label: "Trucks and drivers verified before matching" },
-                { value: "0", label: "Payments released before delivery is confirmed" },
+                { value: "0", label: "Mobile money payments released before delivery is confirmed" },
               ]}
             />
           </div>
@@ -138,10 +138,10 @@ export default function Home() {
           </FeatureCard>
           <FeatureCard icon={MapPin} title="Tracking while it matters">
             Location is shared only while a trip is active, at sensible intervals — enough visibility for the clearing
-            agent, without draining a driver's battery or tracking anyone off duty.
+            agent and the cargo owner, without draining a driver's battery or tracking anyone off duty.
           </FeatureCard>
           <FeatureCard icon={Wallet} title="Payment on confirmed delivery">
-            Transport fees are held and released after delivery is confirmed with a code, a named receiver and
+            Mobile money fees are held and released after delivery is confirmed with a code, a named receiver and
             evidence. The platform commission is transparent and configurable.
           </FeatureCard>
           <FeatureCard icon={ShieldCheck} title="Verified accounts only">
@@ -163,12 +163,12 @@ export default function Home() {
           <AudienceCard
             to="/cargo-owners"
             title="Cargo owners"
-            description="Book a verified truck for your goods, compare drivers' prices and follow the trip."
+            description="See your goods, the driver and the truck on a live map, from origin to destination."
           />
           <AudienceCard
             to="/clearing-agents"
             title="Clearing agents"
-            description="Register cargo, request matching trucks and monitor every trip in progress."
+            description="Request trucks, choose the price, say who pays and share tracking with the cargo owner."
           />
           <AudienceCard
             to="/truck-drivers"

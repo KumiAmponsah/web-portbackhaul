@@ -43,22 +43,23 @@ export default function TruckDrivers() {
             Register your licence and truck once. After approval, jobs that match your truck type and capacity show up.
           </FeatureCard>
           <FeatureCard icon={BadgeDollarSign} title="You charge the fee">
-            Send your price for any job. If the customer accepts it, the trip is yours. Change or withdraw your price any
+            Send your price for any job. If the clearing agent accepts it, the trip is yours. Change or withdraw your price any
             time before then.
           </FeatureCard>
           <FeatureCard icon={Bell} title="Jobs come to you">
             Switch on "Available for cargo" and you are notified when matching cargo is posted.
           </FeatureCard>
           <FeatureCard icon={MapPin} title="Simple trip steps">
-            Arrived, loaded, start trip, arrived at destination. Share your location so the customer can follow the
+            Arrived, loaded, start trip, arrived at destination. Share your location so the clearing agent and the cargo owner can follow the
             cargo.
           </FeatureCard>
           <FeatureCard icon={AlertTriangle} title="Report problems in one tap">
-            Breakdown, flat tyre, checkpoint or route change: tell the customer and our team at once, so no one thinks the
+            Breakdown, flat tyre, checkpoint or route change: tell the agent, the owner and our team at once, so no one thinks the
             cargo is being diverted.
           </FeatureCard>
-          <FeatureCard icon={Smartphone} title="Paid by mobile money">
-            The customer pays before the trip. Your share is released to your MoMo number after delivery is confirmed.
+          <FeatureCard icon={Smartphone} title="Paid by mobile money or cash">
+            You see who pays, and how, before you send a price. Mobile money is released to your MoMo number after delivery
+            is confirmed. Cash is handed to you, and you confirm it in the app.
           </FeatureCard>
         </div>
       </Section>

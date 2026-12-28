@@ -31,13 +31,14 @@ import { useAdminAccountAction, useAdminUsers, type AdminAction, type AdminUser 
 import { useAuth } from "@/hooks/use-auth";
 import { describeError } from "@/lib/errors";
 import { formatDate, initials } from "@/lib/format";
-import { ROLE_LABEL, ROLES, type AdminPermission } from "@/lib/roles";
+import { ROLE_LABEL, ROLES, WAITING_ACCOUNT_STATUSES, type AdminPermission } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
 import { UserReviewDrawer } from "./UserReviewDrawer";
 
 const TABS = [
-  { key: "PENDING", label: "Pending" },
+  { key: "PENDING_APPROVAL", label: "Pending" },
+  { key: "UNDER_REVIEW", label: "Under review" },
   { key: "APPROVED", label: "Approved" },
   { key: "REJECTED", label: "Rejected" },
   { key: "SUSPENDED", label: "Suspended" },
@@ -69,7 +70,7 @@ export default function AdminUsers() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { hasPermission } = useAuth();
 
-  const status = searchParams.get("status") ?? "PENDING";
+  const status = searchParams.get("status") ?? "PENDING_APPROVAL";
   const [role, setRole] = useState<string>("ALL");
   const [search, setSearch] = useState<string>("");
   const [reviewUser, setReviewUser] = useState<AdminUser | null>(null);
@@ -239,7 +240,7 @@ export default function AdminUsers() {
                             Approve
                           </Button>
                         ) : null}
-                        {["PENDING", "APPROVED"].includes(user.account_status) ? (
+                        {user.account_status === "APPROVED" || WAITING_ACCOUNT_STATUSES.includes(user.account_status) ? (
                           <Button size="sm" variant="outline" onClick={() => openAction(user, "REJECT")}>
                             Reject
                           </Button>
@@ -273,7 +274,7 @@ export default function AdminUsers() {
 
         <div className="border-t border-border px-5 py-3.5">
           <p className="text-sm text-muted-foreground">
-            Showing {rows.length} {status.toLowerCase()} account{rows.length === 1 ? "" : "s"}
+            Showing {rows.length} {status.replace(/_/g, " ").toLowerCase()} account{rows.length === 1 ? "" : "s"}
           </p>
         </div>
       </div>

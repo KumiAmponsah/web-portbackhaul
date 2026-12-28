@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
+  Banknote,
   CheckCircle2,
   Loader2,
   MoonStar,
@@ -21,17 +22,29 @@ import { QueryErrorState } from "@/components/QueryErrorState";
 import { RouteMap } from "@/components/RouteMap";
 import { Seo } from "@/components/Seo";
 import { StatusBadge } from "@/components/StatusBadge";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/use-auth";
 import { useShipment } from "@/hooks/use-shipments";
-import { useConfirmTripDelivery, useTripIncidents, useTripPeople } from "@/hooks/use-transport";
+import { useConfirmCashReceived, useConfirmTripDelivery, useTripIncidents, useTripPeople } from "@/hooks/use-transport";
+import { useTripPaymentView } from "@/hooks/use-trip-payment";
 import { useDriverAdvanceTrip, useTrip, useTripHistory, useTripLocations } from "@/hooks/use-trips";
 import { useRoute } from "@/hooks/use-route";
 import { supabase } from "@/integrations/supabase/client";
 import { describeError } from "@/lib/errors";
 import { formatGhs, formatTime, formatWeight } from "@/lib/format";
+import { PAYER_LABEL } from "@/lib/payment";
 import { statusLabel } from "@/lib/status";
 
 const TRACKED_STATUSES = ["DRIVER_ACCEPTED", "DRIVER_ARRIVED", "LOADING", "LOADED", "IN_TRANSIT", "ARRIVED_DESTINATION"];
@@ -46,6 +59,8 @@ export default function DriverTrip() {
   const { data: locations } = useTripLocations(id);
   const { data: people } = useTripPeople(id);
   const { data: incidents } = useTripIncidents(id);
+  const { payment, view: payView } = useTripPaymentView(trip);
+  const confirmCash = useConfirmCashReceived();
   const sharingCtx = useLocationSharing();
 
   const { data: route } = useRoute(
@@ -62,6 +77,7 @@ export default function DriverTrip() {
   const [evidence, setEvidence] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [cashOpen, setCashOpen] = useState(false);
 
   const isTracked = trip ? TRACKED_STATUSES.includes(trip.status) : false;
   // The provider shares the driver's single active trip; this page shows it when it's this trip.
@@ -135,6 +151,15 @@ export default function DriverTrip() {
     }
   }
 
+  async function handleCashReceived() {
+    try {
+      await confirmCash.mutateAsync(trip!.id);
+      toast.success("Cash payment recorded. The agent and the cargo owner have been told.");
+    } catch (err) {
+      toast.error(describeError(err));
+    }
+  }
+
   async function handleEvidenceUpload(file: File) {
     setUploading(true);
     try {
@@ -163,7 +188,7 @@ export default function DriverTrip() {
         receiverName: receiverName.trim(),
         evidence,
       });
-      toast.success("Delivery confirmed. Your payment release has been requested.");
+      toast.success(payView?.isCash ? "Delivery confirmed." : "Delivery confirmed. Your payment release has been requested.");
       setOtp("");
     } catch (err) {
       toast.error(describeError(err));
@@ -179,7 +204,7 @@ export default function DriverTrip() {
           ? { action: "ARRIVED_DESTINATION", label: "I have arrived at the destination" }
           : null;
 
-  const customerName = people?.customer_name ?? people?.agent_name ?? "the customer";
+  const loaderName = people?.agent_name ?? people?.customer_name ?? "the clearing agent";
 
   return (
     <div className="mx-auto w-full max-w-[900px] animate-fade space-y-6">
@@ -209,7 +234,7 @@ export default function DriverTrip() {
         {people ? (
           <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4">
             {[
-              { name: people.customer_name, phone: people.customer_phone, role: "Customer" },
+              { name: people.customer_name, phone: people.customer_phone, role: "Cargo owner" },
               { name: people.agent_name, phone: people.agent_phone, role: "Clearing agent" },
             ]
               .filter((p) => p.name || p.phone)
@@ -231,6 +256,25 @@ export default function DriverTrip() {
         ) : null}
       </section>
 
+      {payView && payment ? (
+        <section className="panel flex flex-wrap items-center justify-between gap-4 p-5">
+          <div className="min-w-0 text-sm">
+            <h2 className="eyebrow mb-1">Payment</h2>
+            <p className="font-semibold">
+              {payView.payer ? PAYER_LABEL[payView.payer] : "The customer"} pays {formatGhs(Number(payment.amount_ghs))}{" "}
+              {payView.isCash ? "in cash" : "by mobile money"}
+            </p>
+            <p className={payView.isPaid ? "text-status-verified" : "text-muted-foreground"}>{payView.statusText}</p>
+          </div>
+          {payView.isCash && !payView.isPaid ? (
+            <Button variant="outline" onClick={() => setCashOpen(true)} disabled={confirmCash.isPending}>
+              <Banknote className="mr-2 h-4 w-4" aria-hidden />
+              I have received the cash
+            </Button>
+          ) : null}
+        </section>
+      ) : null}
+
       {nextAction ? (
         <Button
           size="lg"
@@ -247,8 +291,8 @@ export default function DriverTrip() {
         <div className="panel bg-status-pending-bg p-5 text-center">
           <p className="text-sm font-semibold text-status-pending">
             {trip.status === "DRIVER_ARRIVED"
-              ? `Waiting for ${customerName} to confirm that loading has started. Show your QR code at the gate.`
-              : `Loading in progress. ${customerName} confirms when the truck is fully loaded, then you can start the trip.`}
+              ? `Waiting for ${loaderName} to confirm that loading has started. Show your QR code at the gate.`
+              : `Loading in progress. ${loaderName} confirms when the truck is fully loaded, then you can start the trip.`}
           </p>
         </div>
       ) : null}
@@ -285,8 +329,8 @@ export default function DriverTrip() {
                   : sharing
                     ? sharingCtx?.state === "denied"
                       ? "Location access is blocked. Allow it for this site in your phone settings."
-                      : "Your location is shared with the customer. Keep PortBackhaul open on screen while driving."
-                    : "Location sharing is paused. The customer cannot see where the cargo is."}
+                      : "Your location is shared with the clearing agent and the cargo owner. Keep PortBackhaul open on screen while driving."
+                    : "Location sharing is paused. The clearing agent and the cargo owner cannot see where the cargo is."}
               </p>
             </div>
             {thisTripShared ? (
@@ -336,7 +380,7 @@ export default function DriverTrip() {
         <section className="panel p-6">
           <h2 className="text-base font-bold">Confirm delivery</h2>
           <p className="mt-1.5 text-sm text-muted-foreground">
-            Ask {customerName} for the 6-digit delivery code. They get it in the app once you mark arrival. Then record who
+            Ask the clearing agent or the cargo owner for the 6-digit delivery code. They get it in the app once you mark arrival. Then record who
             received the cargo.
           </p>
           <div className="mt-5 space-y-4">
@@ -437,6 +481,21 @@ export default function DriverTrip() {
           </ol>
         </section>
       ) : null}
+
+      <AlertDialog open={cashOpen} onOpenChange={setCashOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Received {payment ? formatGhs(Number(payment.amount_ghs)) : ""} in cash?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Count the money first. The clearing agent and the cargo owner are told, and you can't undo this.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Not yet</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void handleCashReceived()}>Yes, I have it</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <ReportProblemDialog
         tripId={trip.id}

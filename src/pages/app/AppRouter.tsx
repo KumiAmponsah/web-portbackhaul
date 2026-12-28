@@ -4,10 +4,10 @@ import {
   CircleDollarSign,
   ClipboardList,
   FileText,
-  Home,
   Loader2,
   MapPin,
   PlusCircle,
+  Send,
   Tag,
   Truck,
   Users,
@@ -22,17 +22,15 @@ import { ROLE_LABEL, roleHome, type Role } from "@/lib/roles";
 
 const NAV_BY_ROLE: Record<Role, NavItem[]> = {
   CARGO_OWNER: [
-    { to: "/app/owner", label: "Home", icon: Home, end: true },
-    { to: "/app/owner/book", label: "Book a Truck", icon: PlusCircle },
-    { to: "/app/owner/requests", label: "Requests & Prices", icon: Tag },
-    { to: "/app/owner/trips", label: "Active Trips", icon: MapPin },
+    { to: "/app/owner", label: "Track My Cargo", icon: MapPin, end: true },
+    { to: "/app/owner/send-cargo", label: "Send to My Agent", icon: Send },
     { to: "/app/owner/completed", label: "Completed", icon: CheckCircle2 },
     { to: "/app/notifications", label: "Notifications", icon: Bell },
   ],
   CLEARING_AGENT: [
     { to: "/app/agent/trips", label: "Active Trips", icon: MapPin },
     { to: "/app/agent/new-cargo", label: "New Cargo", icon: FileText },
-    { to: "/app/agent/book", label: "Book a Truck", icon: PlusCircle },
+    { to: "/app/agent/book", label: "Request a Truck", icon: PlusCircle },
     { to: "/app/agent/requests", label: "Requests & Prices", icon: Tag },
     { to: "/app/agent/available-trucks", label: "Available Trucks", icon: Users },
     { to: "/app/agent/completed", label: "Completed", icon: CheckCircle2 },

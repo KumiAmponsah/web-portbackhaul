@@ -6,17 +6,19 @@ import { Seo } from "@/components/Seo";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
-import { ACCOUNT_STATUS_MESSAGE, ROLE_HOME, ROLE_LABEL, type AccountStatus as Status } from "@/lib/roles";
+import { ACCOUNT_STATUS_MESSAGE, ROLE_HOME, ROLE_LABEL, WAITING_ACCOUNT_STATUSES, type AccountStatus as Status } from "@/lib/roles";
 
 const ICONS: Record<Exclude<Status, "APPROVED">, LucideIcon> = {
-  PENDING: Clock,
+  PENDING_APPROVAL: Clock,
+  UNDER_REVIEW: Clock,
   REJECTED: ShieldX,
   SUSPENDED: PauseCircle,
   BLOCKED: Ban,
 };
 
 const HEADINGS: Record<Exclude<Status, "APPROVED">, string> = {
-  PENDING: "Account under verification",
+  PENDING_APPROVAL: "Account waiting for approval",
+  UNDER_REVIEW: "Account under review",
   REJECTED: "Verification not approved",
   SUSPENDED: "Account suspended",
   BLOCKED: "Account blocked",
@@ -40,7 +42,7 @@ export default function AccountStatusPage() {
           ? profile.block_reason
           : null;
 
-  const canResubmit = status === "PENDING" || status === "REJECTED";
+  const canResubmit = WAITING_ACCOUNT_STATUSES.includes(status) || status === "REJECTED";
 
   return (
     <div className="flex min-h-screen flex-col bg-background">

@@ -4,24 +4,28 @@ import { SITE_URL } from "@/lib/domain";
 
 const STEPS = [
   {
-    title: "The cargo owner or clearing agent registers a shipment",
-    body: "A cargo owner (consignee or importer) can book directly, or hand the cargo to their clearing agent. Cargo description, quantity, weight, container number, consignee, pickup location, expected pickup date and any special handling instructions are captured once. PortBackhaul issues an internal Cargo ID for the record — a platform reference, not an official customs reference.",
+    title: "The clearing agent registers the cargo",
+    body: "The agent enters it, or the cargo owner (consignee or importer) sends it to their agent through the app. Cargo description, quantity, weight, container number, consignee, pickup location, expected pickup date and any special handling instructions are captured once. PortBackhaul issues an internal Cargo ID for the record — a platform reference, not an official customs reference.",
   },
   {
     title: "The agent moves it through clearance",
     body: "As the clearance workflow progresses, the agent updates the operational status — clearance in progress, ready for transport and so on — so everyone downstream works from the same record.",
   },
   {
-    title: "A truck is requested",
-    body: "The cargo owner or agent specifies truck type, required capacity, route and pickup window. Every verified, available driver whose truck fits is notified, or one chosen driver if the customer prefers.",
+    title: "The clearing agent requests a truck",
+    body: "Only the clearing agent requests trucks. The agent gives the truck type, capacity, route and pickup time, and names the one person who pays: the agent or the cargo owner, by mobile money or in cash. Every verified, available driver whose truck fits is notified, or one chosen driver if the agent prefers.",
+  },
+  {
+    title: "The agent shares tracking with the cargo owner",
+    body: "The agent adds the owner's email address. The owner then sees the cargo, the driver, the truck and the live map from origin to destination, just as the agent does, so goods can't be diverted unnoticed.",
   },
   {
     title: "Drivers send their prices",
-    body: "Each driver sees the route, cargo type, weight, pickup location and time, and sends the transport price they want to charge. The customer compares prices, trucks and trip records and accepts one.",
+    body: "Each driver sees the route, cargo type, weight, pickup location and time, and sends the transport price they want to charge. The clearing agent compares prices, trucks and trip records and accepts one.",
   },
   {
-    title: "Accepting a price creates the trip, then the customer pays",
-    body: "A trip record links the shipment, driver, truck, cargo owner and clearing agent, and the customer pays the agreed price by mobile money. A secure QR code is generated containing only a random token — never cargo details or personal data.",
+    title: "Accepting a price creates the trip, and one person pays",
+    body: "A trip record links the shipment, driver, truck, cargo owner and clearing agent, and only the named payer is asked to pay. Cash goes to the driver, who confirms it in the app; mobile money is paid in the app. A secure QR code is generated containing only a random token — never cargo details or personal data.",
   },
   {
     title: "Loading is verified before the truck moves",
@@ -29,15 +33,15 @@ const STEPS = [
   },
   {
     title: "The trip is tracked while it is active",
-    body: "Once the driver starts the trip, location is shared at sensible intervals and stops when the trip ends. The customer sees the route, current position, estimated arrival and last update time. If the truck breaks down, is stopped or must change route, the driver reports it in the app and the customer and our team are told at once.",
+    body: "Once the driver starts the trip, location is shared at sensible intervals and stops when the trip ends. The clearing agent and the cargo owner both see the route, current position, estimated arrival and last update time. If the truck breaks down, is stopped or must change route, the driver reports it in the app and the agent, the owner and our team are told at once.",
   },
   {
     title: "Delivery is confirmed with evidence",
     body: "On arrival, the cargo owner or clearing agent issues a one-time delivery code. The driver records the receiver's name, enters the code and uploads photo or document evidence. The trip moves to delivered.",
   },
   {
-    title: "Payment is released after confirmation",
-    body: "Transport fees are held until delivery conditions are satisfied. The platform commission is applied, driver earnings are calculated and a payout is created. No funds move automatically before confirmation.",
+    title: "Mobile money is released after confirmation",
+    body: "Fees paid by mobile money are held until delivery conditions are satisfied. The platform commission is applied, driver earnings are calculated and a payout is created. No funds move automatically before confirmation.",
   },
 ];
 
@@ -53,7 +57,7 @@ export default function HowItWorks() {
           "@type": "HowTo",
           name: "How to move cargo with PortBackhaul",
           description:
-            "Coordinate road freight from Ghana's ports between clearing agents and drivers.",
+            "Coordinate road freight from Ghana's ports between clearing agents, cargo owners and drivers.",
           url: `${SITE_URL}/how-it-works`,
           step: STEPS.map((step, index) => ({
             "@type": "HowToStep",
@@ -110,7 +114,7 @@ export default function HowItWorks() {
             },
             {
               title: "Roles see only what they should",
-              body: "Clearing agents see their own shipments and the trucks and drivers they have requested. Drivers see the trips assigned to them and the cargo details needed to carry out the job. Administrators access records according to their specific permissions.",
+              body: "Clearing agents see their own shipments and the trucks and drivers they have requested. Cargo owners see the cargo shared with them, with its driver, truck and position. Drivers see the trips assigned to them and the cargo details needed to carry out the job. Administrators access records according to their specific permissions.",
             },
             {
               title: "Sensitive actions run server-side",

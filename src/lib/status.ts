@@ -30,7 +30,7 @@ const TRIP_TONE: Record<string, StatusTone> = {
 };
 
 const ACCOUNT_TONE: Record<string, StatusTone> = {
-  PENDING: "pending",
+  PENDING_APPROVAL: "pending",
   APPROVED: "verified",
   REJECTED: "danger",
   SUSPENDED: "pending",

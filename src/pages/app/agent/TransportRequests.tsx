@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
-import { CheckCircle2, Clock, CreditCard, Loader2, Plus, Star, Truck, X } from "lucide-react";
+import { CheckCircle2, Clock, Loader2, Plus, Star, Truck, X } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
+import { PaymentTermsPanel } from "@/components/app/PaymentTerms";
+import { ShareTrackingPanel } from "@/components/app/ShareTracking";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
 import { QueryErrorState } from "@/components/QueryErrorState";
@@ -19,26 +21,24 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { useAuth } from "@/hooks/use-auth";
 import {
   useAcceptQuote,
   useCancelTransportRequest,
   useCustomerRequests,
   useRejectQuote,
+  useShipmentTerms,
   useTransportQuotes,
   type CustomerRequest,
   type TransportQuote,
 } from "@/hooks/use-transport";
 import { describeError } from "@/lib/errors";
 import { formatDateTime, formatGhs } from "@/lib/format";
-import { customerBase } from "@/lib/roles";
+import { METHOD_LABEL } from "@/lib/payment";
 
 const OPEN_STATUSES = ["REQUESTED", "OFFERED", "PENDING", "OPEN"];
 
-/** Truck requests and the prices drivers sent for them. Cargo owners and clearing agents. */
+/** Truck requests and the prices drivers sent for them. Clearing agents only. */
 export default function TransportRequests() {
-  const { profile } = useAuth();
-  const base = customerBase(profile?.role);
   const requests = useCustomerRequests();
   const quotes = useTransportQuotes();
   const [tab, setTab] = useState<"open" | "done">("open");
@@ -60,16 +60,16 @@ export default function TransportRequests() {
 
   return (
     <div className="mx-auto w-full max-w-[1000px] animate-fade space-y-6">
-      <Seo title="Truck requests · PortBackhaul" description="Your truck requests and driver prices." path={`${base}/requests`} noIndex />
+      <Seo title="Truck requests · PortBackhaul" description="Your truck requests and driver prices." path="/app/agent/requests" noIndex />
       <PageHeader
         eyebrow="Transport"
         title="Truck requests and prices"
-        subtitle="Drivers send their prices here. Accept one to create the trip, then pay by mobile money."
+        subtitle="Drivers send their prices here. Accept one to book the driver and create the trip."
         actions={
           <Button asChild>
-            <Link to={`${base}/book`}>
+            <Link to="/app/agent/book">
               <Plus className="mr-2 h-4 w-4" />
-              Book a truck
+              Request a truck
             </Link>
           </Button>
         }
@@ -95,7 +95,7 @@ export default function TransportRequests() {
           <EmptyState
             icon={Truck}
             title={tab === "open" ? "No open requests" : "Nothing here yet"}
-            description={tab === "open" ? "Book a truck and drivers will send their prices." : "Requests move here once you accept a price."}
+            description={tab === "open" ? "Request a truck and drivers will send their prices." : "Requests move here once you accept a price."}
           />
         </div>
       ) : (
@@ -127,17 +127,34 @@ function RequestCard({
   const accept = useAcceptQuote();
   const reject = useRejectQuote();
   const cancel = useCancelTransportRequest();
+  const { data: terms } = useShipmentTerms(request.shipment_id);
   const [confirming, setConfirming] = useState<TransportQuote | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const isOpen = OPEN_STATUSES.includes(request.status);
+  const youPay = terms?.payer === "AGENT";
+  const isCash = terms?.payment_method === "CASH";
+  /** Why a price can't be accepted yet, if anything is missing. */
+  const blocker = !terms
+    ? null
+    : !terms.payer || !terms.payment_method
+      ? "Choose who pays before you accept a price."
+      : terms.payer === "OWNER" && !isCash && terms.owner_state !== "LINKED"
+        ? "The cargo owner pays by mobile money but has no linked account yet. Share tracking with them, or change the payer."
+        : null;
   const pending = quotes.filter((q) => q.status === "PENDING");
 
   async function doAccept(quote: TransportQuote) {
     setBusy(quote.quote_id);
     try {
       const tripId = await accept.mutateAsync(quote.quote_id);
-      toast.success("Price accepted. Pay now so the driver can start.");
-      navigate(`/app/trips/${tripId}?pay=1`);
+      toast.success(
+        youPay && !isCash
+          ? "Price accepted. Pay now so the driver can start."
+          : youPay
+            ? "Price accepted. Pay the driver in cash. They confirm it in the app."
+            : "Price accepted. The cargo owner has been asked to pay.",
+      );
+      navigate(`/app/trips/${tripId}${youPay && !isCash ? "?pay=1" : ""}`);
     } catch (error) {
       toast.error(describeError(error));
     } finally {
@@ -197,12 +214,24 @@ function RequestCard({
         ) : request.trip ? (
           <Button asChild size="sm">
             <Link to={`/app/trips/${request.trip.id}`}>
-              <CreditCard className="mr-1.5 h-3.5 w-3.5" />
               Open trip {request.trip.trip_ref}
             </Link>
           </Button>
         ) : null}
       </div>
+
+      {isOpen ? (
+        <div className="mt-5 grid gap-6 border-t border-border pt-4 md:grid-cols-2">
+          <div>
+            <h3 className="eyebrow mb-3">Payment</h3>
+            <PaymentTermsPanel shipmentId={request.shipment_id} />
+          </div>
+          <div>
+            <h3 className="eyebrow mb-3">Cargo owner tracking</h3>
+            <ShareTrackingPanel shipmentId={request.shipment_id} cargoRef={request.shipment?.cargo_ref ?? "cargo"} />
+          </div>
+        </div>
+      ) : null}
 
       {isOpen ? (
         <div className="mt-5 border-t border-border pt-4">
@@ -216,6 +245,9 @@ function RequestCard({
             </p>
           ) : (
             <ul className="space-y-3">
+              {blocker ? (
+                <li className="rounded-lg border border-status-pending/40 bg-status-pending-bg p-3 text-sm text-status-pending">{blocker}</li>
+              ) : null}
               {pending.map((q, index) => (
                 <li
                   key={q.quote_id}
@@ -245,7 +277,7 @@ function RequestCard({
                   </div>
                   <span className="font-mono text-2xl font-extrabold tabular text-primary">{formatGhs(q.amount_ghs)}</span>
                   <div className="flex gap-2">
-                    <Button onClick={() => setConfirming(q)} disabled={busy !== null}>
+                    <Button onClick={() => setConfirming(q)} disabled={busy !== null || !terms || blocker !== null}>
                       {busy === q.quote_id && accept.isPending ? (
                         <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
                       ) : (
@@ -270,13 +302,17 @@ function RequestCard({
             <AlertDialogTitle>Accept {confirming ? formatGhs(confirming.amount_ghs) : ""}?</AlertDialogTitle>
             <AlertDialogDescription>
               {confirming?.driver_name ?? "The driver"} ({confirming?.registration_no ?? "truck"}) will be booked for this job
-              and the other prices are declined. You then pay {confirming ? formatGhs(confirming.amount_ghs) : ""} by mobile
-              money. The money is held by PortBackhaul and released to the driver after delivery is confirmed.
+              and the other prices are declined.{" "}
+              {youPay ? "You pay" : `${terms?.owner_name ?? "The cargo owner"} pays`}{" "}
+              {confirming ? formatGhs(confirming.amount_ghs) : ""}
+              {isCash
+                ? " in cash to the driver, who confirms it in the app. PortBackhaul does not hold cash."
+                : ` by ${METHOD_LABEL.MOMO.toLowerCase()}. PortBackhaul holds the money and releases it to the driver after delivery is confirmed.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Not yet</AlertDialogCancel>
-            <AlertDialogAction onClick={() => confirming && void doAccept(confirming)}>Accept and continue to pay</AlertDialogAction>
+            <AlertDialogAction onClick={() => confirming && void doAccept(confirming)}>{youPay && !isCash ? "Accept and continue to pay" : "Accept this price"}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

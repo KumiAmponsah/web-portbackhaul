@@ -29,9 +29,10 @@ import AgentTrips from "./pages/app/agent/AgentTrips";
 import AvailableTrucks from "./pages/app/agent/AvailableTrucks";
 import CompletedTrips from "./pages/app/agent/CompletedTrips";
 import NewCargo from "./pages/app/agent/NewCargo";
-import BookTruck from "./pages/app/customer/BookTruck";
+import BookTruck from "./pages/app/agent/BookTruck";
 import OwnerHome from "./pages/app/customer/OwnerHome";
-import TransportRequests from "./pages/app/customer/TransportRequests";
+import SendCargo from "./pages/app/customer/SendCargo";
+import TransportRequests from "./pages/app/agent/TransportRequests";
 import { AppIndexRedirect, AppLayout } from "./pages/app/AppRouter";
 import DriverEarnings from "./pages/app/driver/DriverEarnings";
 import DriverHome from "./pages/app/driver/DriverHome";
@@ -200,29 +201,17 @@ const App = () => (
                   }
                 />
                 <Route
-                  path="owner/book"
+                  path="owner/send-cargo"
                   element={
                     <AccessGuard roles={["CARGO_OWNER"]} requireApproved>
-                      <BookTruck />
+                      <SendCargo />
                     </AccessGuard>
                   }
                 />
-                <Route
-                  path="owner/requests"
-                  element={
-                    <AccessGuard roles={["CARGO_OWNER"]} requireApproved>
-                      <TransportRequests />
-                    </AccessGuard>
-                  }
-                />
-                <Route
-                  path="owner/trips"
-                  element={
-                    <AccessGuard roles={["CARGO_OWNER"]} requireApproved>
-                      <AgentTrips />
-                    </AccessGuard>
-                  }
-                />
+                {/* old addresses: only the clearing agent requests trucks and accepts prices */}
+                <Route path="owner/book" element={<Navigate to="/app/owner/send-cargo" replace />} />
+                <Route path="owner/requests" element={<Navigate to="/app/owner" replace />} />
+                <Route path="owner/trips" element={<Navigate to="/app/owner" replace />} />
                 <Route
                   path="owner/completed"
                   element={

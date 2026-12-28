@@ -86,7 +86,7 @@ export default function DriverTruck() {
       <PageHeader
         eyebrow="Driver"
         title="My truck"
-        subtitle="Customers see these details when you send a price. Jobs only show for trucks that match."
+        subtitle="Clearing agents see these details when you send a price. Jobs only show for trucks that match."
         meta={truck ? <StatusBadge status={truck.verification_status} raw /> : null}
       />
 

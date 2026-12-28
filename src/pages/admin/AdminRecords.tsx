@@ -312,7 +312,7 @@ export function AdminClearingAgents() {
           <td className="px-5 py-4 font-mono tabular">{row.licence_no ?? "—"}</td>
           <td className="px-5 py-4 text-muted-foreground">{row.office_location ?? "—"}</td>
           <td className="px-5 py-4">
-            <StatusBadge status={row.profiles?.account_status ?? "PENDING"} raw />
+            <StatusBadge status={row.profiles?.account_status ?? "PENDING_APPROVAL"} raw />
           </td>
           <td className="px-5 py-4 text-muted-foreground tabular">{formatDate(row.created_at)}</td>
         </tr>

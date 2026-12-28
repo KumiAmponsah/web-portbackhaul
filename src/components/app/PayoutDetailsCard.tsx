@@ -16,7 +16,7 @@ const NETWORKS = [
   { value: "AIRTEL_TIGO", label: "AirtelTigo Money" },
 ];
 
-/** Where the driver's share of each paid trip is sent. Customers cannot pay until this is set. */
+/** Where the driver's share of each paid trip is sent. Nobody can pay by mobile money until this is set. */
 export function PayoutDetailsCard() {
   const { profile } = useAuth();
   const { data: recipient, isLoading, isError } = usePaymentRecipient();
@@ -63,7 +63,7 @@ export function PayoutDetailsCard() {
                 ? "Loading…"
                 : recipient
                   ? `${NETWORKS.find((n) => n.value === recipient.momo_provider)?.label ?? recipient.momo_provider} · ${recipient.phone} · ${recipient.full_name}`
-                  : "Not set up. Customers cannot pay for your trips until you add it."}
+                  : "Not set up. Nobody can pay for your trips by mobile money until you add it."}
             </p>
             {isError ? <p className="mt-1 text-xs text-destructive">Could not load your payout details.</p> : null}
           </div>

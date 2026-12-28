@@ -13,7 +13,6 @@ import {
   useNotifications,
   type AppNotification,
 } from "@/hooks/use-notifications";
-import { customerBase } from "@/lib/roles";
 import { relativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +34,8 @@ function notificationTarget(n: AppNotification, role: string | undefined): strin
     return null;
   }
   if (tripId) return `/app/trips/${tripId}`;
-  if (data.quote_id || data.assignment_id) return `${customerBase(role)}/requests`;
+  // Prices are for the clearing agent; an owner goes to the cargo itself.
+  if (role === "CLEARING_AGENT" && (data.quote_id || data.assignment_id)) return "/app/agent/requests";
   if (shipmentId) return `/app/shipments/${shipmentId}`;
   return null;
 }

@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -14,6 +13,9 @@ import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { toast } from "sonner";
 
+import { PaymentTermsPanel } from "@/components/app/PaymentTerms";
+import { ShareTrackingPanel } from "@/components/app/ShareTracking";
+import { TripProgress } from "@/components/app/TripProgress";
 import { DemoBadge } from "@/components/DemoBadge";
 import { MomoPaymentDialog, type MomoPaymentTarget } from "@/components/MomoPaymentDialog";
 import { PageHeader } from "@/components/PageHeader";
@@ -33,16 +35,16 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/use-auth";
-import { useDriverDirectory, useTrucks } from "@/hooks/use-fleet";
-import { usePayments, useRaiseDispute } from "@/hooks/use-payments";
+import { useRaiseDispute } from "@/hooks/use-payments";
 import { useShipment, useUpdateOperationalStatus } from "@/hooks/use-shipments";
-import { useTripPayment } from "@/hooks/use-trip-payment";
+import { useTripPeople } from "@/hooks/use-transport";
+import { useTripPaymentView } from "@/hooks/use-trip-payment";
 import { useTripHistory, useTripLocations, useTrips } from "@/hooks/use-trips";
-import { supabase } from "@/integrations/supabase/client";
 import { CUSTOMS_DISCLAIMER } from "@/lib/customsIntegration";
 import { describeError } from "@/lib/errors";
 import { formatDate, formatGhs, formatTime, formatWeight } from "@/lib/format";
-import { customerBase, roleHome } from "@/lib/roles";
+import { METHOD_LABEL, PAYER_LABEL } from "@/lib/payment";
+import { roleHome } from "@/lib/roles";
 import { statusLabel } from "@/lib/status";
 
 export default function ShipmentDetail() {
@@ -51,12 +53,10 @@ export default function ShipmentDetail() {
 
   const { data: shipment, isLoading, isError, error, refetch } = useShipment(id);
   const { data: trips } = useTrips();
-  const { data: trucks } = useTrucks();
-  const { data: drivers } = useDriverDirectory();
-  const { data: payments } = usePayments();
 
   const trip = useMemo(() => (trips ?? []).find((t) => t.shipment_id === id) ?? null, [trips, id]);
-  const { data: tripPayment } = useTripPayment(trip?.id);
+  const { payment: tripPayment, view: payView } = useTripPaymentView(trip);
+  const { data: people } = useTripPeople(trip?.id);
   const { data: history } = useTripHistory(trip?.id);
   const { data: locations } = useTripLocations(trip?.id);
 
@@ -102,27 +102,17 @@ export default function ShipmentDetail() {
     );
   }
 
-  const truck = trip ? (trucks ?? []).find((t) => t.id === trip.truck_id) ?? null : null;
-  const driver = trip ? drivers?.[trip.driver_id] ?? null : null;
-  const payment = (payments ?? []).find((p) => p.shipment_id === shipment.id) ?? null;
   const lastPing = locations?.[locations.length - 1] ?? null;
 
   const isAgent = profile?.role === "CLEARING_AGENT" && shipment.clearing_agent_id === profile.id;
   const isOwner = profile?.role === "CARGO_OWNER" && shipment.owner_id === profile.id;
-  const isCustomer = isAgent || isOwner;
-  const base = customerBase(profile?.role);
   const backTo = isAgent ? "/app/agent/trips" : isOwner ? "/app/owner" : roleHome(profile?.role);
-  const canBook =
-    isCustomer && !trip && ["DRAFT", "SUBMITTED", "CLEARANCE_IN_PROGRESS", "READY_FOR_TRANSPORT"].includes(shipment.status);
-
-  // Whoever accepted the driver's price pays for the trip.
-  const canPay =
-    Boolean(tripPayment) &&
-    tripPayment!.payer_id === profile?.id &&
-    ["PENDING", "FAILED"].includes(tripPayment!.status);
-
-  const paymentSettled =
-    Boolean(tripPayment) && ["PAID", "HELD", "RELEASED", "AUTHORIZED"].includes(tripPayment!.status);
+  const beforeTruck = !trip && ["DRAFT", "SUBMITTED", "CLEARANCE_IN_PROGRESS", "READY_FOR_TRANSPORT"].includes(shipment.status);
+  // Only the clearing agent requests a truck. An owner whose cargo has no agent sends it to one.
+  const canBook = isAgent && beforeTruck;
+  const canSendToAgent = isOwner && !trip && !shipment.clearing_agent_id;
+  const canPay = Boolean(payView?.canPayMomo);
+  const paymentSettled = Boolean(payView?.isPaid);
 
   function handleOpenPay() {
     if (!tripPayment) {
@@ -206,13 +196,18 @@ export default function ShipmentDetail() {
               </Button>
             ) : null}
             {canBook ? (
-              <Button asChild variant={isAgent && shipment.status !== "READY_FOR_TRANSPORT" ? "outline" : "default"}>
-                <Link to={`${base}/book?shipment=${shipment.id}`}>Book a truck</Link>
+              <Button asChild variant={shipment.status !== "READY_FOR_TRANSPORT" ? "outline" : "default"}>
+                <Link to={`/app/agent/book?shipment=${shipment.id}`}>Request a truck</Link>
               </Button>
             ) : null}
-            {shipment.status === "TRUCK_REQUESTED" && isCustomer ? (
+            {canSendToAgent ? (
+              <Button asChild>
+                <Link to={`/app/owner/send-cargo?shipment=${shipment.id}`}>Send to my clearing agent</Link>
+              </Button>
+            ) : null}
+            {shipment.status === "TRUCK_REQUESTED" && isAgent ? (
               <Button asChild variant="outline">
-                <Link to={`${base}/requests`}>See drivers' prices</Link>
+                <Link to="/app/agent/requests">See drivers' prices</Link>
               </Button>
             ) : null}
             {canPay ? (
@@ -223,12 +218,31 @@ export default function ShipmentDetail() {
             ) : null}
             {paymentSettled ? (
               <span className="inline-flex items-center rounded-full border border-status-verified/40 bg-status-verified-bg px-3 py-1.5 text-xs font-semibold text-status-verified">
-                Payment {tripPayment!.status}
+                {payView!.statusText}
               </span>
             ) : null}
           </div>
         }
       />
+
+      {trip ? (
+        <section className="panel p-6">
+          <TripProgress status={trip.status} />
+        </section>
+      ) : null}
+
+      {isAgent && shipment.status !== "CANCELLED" ? (
+        <div className="grid gap-5 lg:grid-cols-2">
+          <section id="share" className="panel scroll-mt-24 p-6">
+            <h2 className="mb-4 text-base font-bold">Cargo owner tracking</h2>
+            <ShareTrackingPanel shipmentId={shipment.id} cargoRef={shipment.cargo_ref} />
+          </section>
+          <section className="panel p-6">
+            <h2 className="mb-4 text-base font-bold">Who pays</h2>
+            <PaymentTermsPanel shipmentId={shipment.id} locked={paymentSettled} />
+          </section>
+        </div>
+      ) : null}
 
       <div className="grid gap-5 lg:grid-cols-2">
         <InfoPanel icon={Box} title="Cargo details" tone="verified">
@@ -312,9 +326,8 @@ export default function ShipmentDetail() {
                   <User className="h-5 w-5" aria-hidden />
                 </span>
                 <dl className="min-w-0 space-y-1.5 text-sm">
-                  <Row label="Driver" value={driver?.name ?? "Assigned"} />
-                  <Row label="Phone" value={driver?.phone ?? "—"} mono />
-                  <Row label="Verification" value={driver?.verification_status ?? "—"} />
+                  <Row label="Driver" value={people?.driver_name ?? "Assigned"} />
+                  <Row label="Phone" value={people?.driver_phone ?? "—"} mono />
                 </dl>
               </div>
               <div className="flex gap-3">
@@ -322,15 +335,15 @@ export default function ShipmentDetail() {
                   <Truck className="h-5 w-5" aria-hidden />
                 </span>
                 <dl className="min-w-0 space-y-1.5 text-sm">
-                  <Row label="Truck" value={truck?.registration_no ?? "—"} mono />
-                  <Row label="Type" value={truck ? truck.truck_type.replace(/_/g, " ") : "—"} />
-                  <Row label="Capacity" value={truck ? `${truck.capacity_tons}T` : "—"} />
+                  <Row label="Truck" value={people?.truck_registration ?? "—"} mono />
+                  <Row label="Type" value={people?.truck_type?.replace(/_/g, " ") ?? "—"} />
+                  <Row label="Capacity" value={people?.truck_capacity_tons ? `${people.truck_capacity_tons}T` : "—"} />
                 </dl>
               </div>
             </div>
           ) : (
             <p className="mt-4 text-sm text-muted-foreground">
-              No truck has been assigned yet. A clearing agent must request a truck and a driver must accept the job.
+              No truck yet. The clearing agent requests one and accepts a driver's price.
             </p>
           )}
 
@@ -344,47 +357,29 @@ export default function ShipmentDetail() {
                 <Link to={`/app/trips/${trip.id}`}>Open trip record</Link>
               </Button>
             ) : null}
-            {/* Pay Now replaces the old broken /app/payments link */}
-            {trip && canPay ? (
+            {canPay ? (
               <Button onClick={handleOpenPay}>
                 <CreditCard className="mr-2 h-4 w-4" />
                 Pay Now
               </Button>
-            ) : trip && paymentSettled ? (
-              <span className="inline-flex items-center rounded-md border border-status-verified/40 bg-status-verified-bg px-3 py-1.5 text-xs font-semibold text-status-verified">
-                Payment {tripPayment!.status}
-              </span>
-            ) : (
-              <Button disabled variant="outline">
-                <CreditCard className="mr-2 h-4 w-4" />
-                {trip ? "Payment by the person who accepted the price" : "Waiting for you to accept a driver's price"}
-              </Button>
-            )}
+            ) : null}
           </div>
         </section>
 
         <aside className="space-y-5">
           <section className="panel p-6">
             <h2 className="text-base font-bold">Payment</h2>
-            {payment || tripPayment ? (
+            {tripPayment && payView ? (
               <dl className="mt-4 space-y-2.5 text-sm">
-                <Row
-                  label="Amount"
-                  value={formatGhs(Number(tripPayment?.amount_ghs ?? payment?.amount_ghs ?? 0))}
-                  mono
-                />
-                <div className="flex items-baseline justify-between gap-3">
-                  <dt className="text-muted-foreground">Status</dt>
-                  <dd>
-                    <StatusBadge status={tripPayment?.status ?? payment?.status ?? "PENDING"} raw />
-                  </dd>
-                </div>
-                <Row label="Provider" value={payment?.provider ?? "PAYSTACK"} />
-                <Row label="Reference" value={tripPayment?.provider_reference ?? payment?.provider_reference ?? "—"} mono />
+                <Row label="Amount" value={formatGhs(Number(tripPayment.amount_ghs))} mono />
+                <Row label="Paid by" value={payView.isMine ? "You" : payView.payer ? PAYER_LABEL[payView.payer] : "—"} />
+                <Row label="Method" value={METHOD_LABEL[payView.method]} />
+                <Row label="Status" value={payView.statusText} />
+                {payView.isCash ? null : <Row label="Reference" value={tripPayment.provider_reference ?? "—"} mono />}
               </dl>
             ) : (
               <p className="mt-3 text-sm text-muted-foreground">
-                A payment record is created automatically when a driver accepts a truck request.
+                The amount shows here once the clearing agent accepts a driver's price.
               </p>
             )}
             {canPay ? (
