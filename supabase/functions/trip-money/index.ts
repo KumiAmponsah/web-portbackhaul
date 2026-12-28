@@ -157,44 +157,134 @@ async function handleRefund(req: Request, admin: SupabaseClient, userId: string,
 
 /* ----------------------------- customer payments ----------------------------- */
 
-/** A mobile money prompt expires after 3 minutes. Well after that, no answer means not paid. */
-const PROMPT_EXPIRED_MS = 10 * 60_000;
+/** A mobile money prompt expires after 3 minutes. After that, no answer means not paid. */
+const PROMPT_EXPIRED_MS = 5 * 60_000;
+/** While Paystack still waits for the SMS code no money can move, so the payer gets longer. */
+const CODE_EXPIRED_MS = 15 * 60_000;
+/** An SMS code can be slow, so it isn't sent again before this. */
+const NEW_CODE_AFTER_MS = 60_000;
 
-/**
- * Asks Paystack about payments that are still waiting for a job. Normally the
- * webhook settles them; this covers a message that never arrived.
- */
-async function checkPayment(admin: SupabaseClient, userId: string, paymentId: string): Promise<string> {
+interface PaymentProgress {
+  status: string;
+  reference?: string;
+  /** Paystack sent the payer a code by SMS and waits for it. */
+  needs_code?: boolean;
+  message?: string | null;
+  started_at?: string;
+}
+
+interface WaitingPayment {
+  id: string;
+  reference: string;
+  amount_pesewas: number;
+  provider_status: string | null;
+  gateway_response: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Payments still waiting for this job, oldest first. Only for the person who pays, or an administrator. */
+async function waitingPayments(admin: SupabaseClient, userId: string, paymentId: string): Promise<WaitingPayment[]> {
   const profile = await authorize(admin, userId);
   const { data: payment } = await admin.from("payments").select("trip_id, payer_id").eq("id", paymentId).maybeSingle();
   if (!payment?.trip_id || (payment.payer_id !== userId && profile.role !== "ADMIN")) {
     throw new AppError("RESOURCE_NOT_AUTHORIZED", 403);
   }
-  const { data: waiting, error } = await admin
+  const { data, error } = await admin
     .from("payment_transactions")
-    .select("reference, created_at")
+    .select("id, reference, amount_pesewas, provider_status, gateway_response, created_at, updated_at")
     .eq("trip_id", payment.trip_id)
-    .in("status", ["PENDING", "PROCESSING"]);
+    .in("status", ["PENDING", "PROCESSING"])
+    .order("created_at", { ascending: true });
   if (error) throw new AppError("PAYMENT_PROVIDER_ERROR", 500);
+  return (data ?? []) as WaitingPayment[];
+}
 
-  let result = "NONE";
-  for (const txn of waiting ?? []) {
+const settleCharge = (admin: SupabaseClient, reference: string, paid: boolean, amount: number, note: string | null) =>
+  rpc<string>(admin, "pb_settle_charge", { p_reference: reference, p_paid: paid, p_amount_pesewas: amount, p_note: note });
+
+const progressOf = (txn: WaitingPayment): PaymentProgress => ({
+  status: "PROCESSING",
+  reference: txn.reference,
+  needs_code: txn.provider_status === "send_otp",
+  message: txn.gateway_response,
+  started_at: txn.created_at,
+});
+
+/**
+ * Passes the SMS code to Paystack. After it, the network asks for the PIN on
+ * the payer's own phone. The code is never stored or logged.
+ */
+async function submitCode(admin: SupabaseClient, userId: string, paymentId: string, code: string): Promise<PaymentProgress> {
+  if (!/^\d{4,8}$/.test(code)) throw new AppError("PAYMENT_CODE_WRONG", 400);
+  const txn = (await waitingPayments(admin, userId, paymentId)).pop();
+  if (!txn) throw new AppError("PAYMENT_NOT_WAITING", 409);
+
+  const save = async (providerStatus: string, message: string | null) => {
+    const { error } = await admin
+      .from("payment_transactions")
+      .update({ provider_status: providerStatus, gateway_response: message, updated_at: new Date().toISOString() })
+      .eq("id", txn.id);
+    if (error) throw new AppError("PAYMENT_PROVIDER_ERROR", 500);
+    return progressOf({ ...txn, provider_status: providerStatus, gateway_response: message });
+  };
+
+  // Saved first: from here money may move, so nobody can drop this payment and start a second one.
+  const sent = await save("otp_sent", null);
+  let reply: PaystackReply<{ status: string; amount: number; currency: string; display_text?: string; gateway_response?: string }>;
+  try {
+    reply = await paystack("POST", "/charge/submit_otp", { otp: code, reference: txn.reference });
+  } catch {
+    return sent; // It may have been accepted. The normal check finds out.
+  }
+  if (!reply.ok && reply.httpStatus >= 500) return sent;
+  if (!reply.ok || reply.data.status === "send_otp") {
+    await save("send_otp", null);
+    throw new AppError("PAYMENT_CODE_WRONG", 400);
+  }
+
+  const { status } = reply.data;
+  if (status === "success" && reply.data.currency === "GHS") {
+    return { status: await settleCharge(admin, txn.reference, true, reply.data.amount, null), reference: txn.reference };
+  }
+  if (status === "failed") {
+    const reason = reply.data.gateway_response ?? "The network declined the payment.";
+    return { status: await settleCharge(admin, txn.reference, false, 0, reason), reference: txn.reference, message: reason };
+  }
+  return await save(status, reply.data.display_text ?? null);
+}
+
+/** Drops a payment whose code never arrived, so the payer can ask for a new one. No money can move without the code. */
+async function dropUncodedPayment(admin: SupabaseClient, userId: string, paymentId: string): Promise<PaymentProgress> {
+  const progress = await checkPayment(admin, userId, paymentId);
+  if (progress.status !== "PROCESSING" || !progress.reference) return progress;
+  if (!progress.needs_code) throw new AppError("PAYMENT_NOT_WAITING", 409);
+  if (Date.now() - new Date(progress.started_at!).getTime() < NEW_CODE_AFTER_MS) throw new AppError("PAYMENT_CODE_TOO_SOON", 409);
+  return { status: await settleCharge(admin, progress.reference, false, 0, "A new code was asked for.") };
+}
+
+/**
+ * Asks Paystack about payments that are still waiting for a job. Normally the
+ * webhook settles them; this covers a message that never arrived.
+ */
+async function checkPayment(admin: SupabaseClient, userId: string, paymentId: string): Promise<PaymentProgress> {
+  let result: PaymentProgress = { status: "NONE" };
+  for (const txn of await waitingPayments(admin, userId, paymentId)) {
     const reply = await paystack<{ status: string; amount: number; currency: string }>("GET", `/transaction/verify/${encodeURIComponent(txn.reference)}`);
-    const expired = Date.now() - new Date(txn.created_at).getTime() > PROMPT_EXPIRED_MS;
+    // Counted from the last step, so a code typed late still leaves time for the PIN.
+    const waited = Date.now() - new Date(txn.updated_at ?? txn.created_at).getTime();
+    const expired = waited > (txn.provider_status === "send_otp" ? CODE_EXPIRED_MS : PROMPT_EXPIRED_MS);
     const unknown = !reply.ok && (reply.httpStatus === 404 || /not found/i.test(reply.message));
     if (!reply.ok && !unknown) throw new AppError("PAYMENT_PROVIDER_ERROR", 502);
 
     const status = reply.ok ? reply.data.status : "unknown";
     const paid = reply.ok && status === "success" && reply.data.currency === "GHS";
     if (paid || ["failed", "reversed"].includes(status) || expired) {
-      result = await rpc<string>(admin, "pb_settle_charge", {
-        p_reference: txn.reference,
-        p_paid: paid,
-        p_amount_pesewas: reply.ok ? reply.data.amount : 0,
-        p_note: paid ? null : "The payment was not approved in time. You can try again.",
-      });
+      const note = paid ? null : "The payment was not approved in time. You can try again.";
+      const settled = await settleCharge(admin, txn.reference, paid, reply.ok ? reply.data.amount : 0, note);
+      result = { status: settled, reference: txn.reference, message: note };
     } else {
-      result = "PROCESSING";
+      result = progressOf(txn);
     }
   }
   return result;
@@ -357,11 +447,19 @@ Deno.serve(async (req) => {
   try {
     const user = await requireAuth(req);
     const admin = createAdminClient();
-    const body = (await req.json()) as { action?: string; trip_id?: string; payment_id?: string };
+    const body = (await req.json()) as { action?: string; trip_id?: string; payment_id?: string; code?: string };
 
     if (body.action === "check_payment") {
       if (!body.payment_id) throw new AppError("INVALID_ACTION", 400);
-      return json({ status: await checkPayment(admin, user.id, body.payment_id) });
+      return json(await checkPayment(admin, user.id, body.payment_id));
+    }
+    if (body.action === "submit_code") {
+      if (!body.payment_id) throw new AppError("INVALID_ACTION", 400);
+      return json(await submitCode(admin, user.id, body.payment_id, String(body.code ?? "").trim()));
+    }
+    if (body.action === "new_code") {
+      if (!body.payment_id) throw new AppError("INVALID_ACTION", 400);
+      return json(await dropUncodedPayment(admin, user.id, body.payment_id));
     }
     if (body.action === "refund") {
       if (!body.trip_id) throw new AppError("INVALID_ACTION", 400);

@@ -60,8 +60,8 @@ export function useTripPaymentView(
   useEffect(() => {
     if (!unpaidId || checkedId.current === unpaidId) return;
     checkedId.current = unpaidId;
-    void checkWaitingPayment(unpaidId).then((status) => {
-      if (status === "SUCCESS") void queryClient.invalidateQueries({ queryKey: ["trip-payment"] });
+    void checkWaitingPayment(unpaidId).then((progress) => {
+      if (progress?.status === "SUCCESS") void queryClient.invalidateQueries({ queryKey: ["trip-payment"] });
     });
   }, [unpaidId, queryClient]);
   return { payment: payment ?? null, view };

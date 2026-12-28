@@ -71,6 +71,12 @@ export const ERROR_MESSAGES: Record<string, string> = {
   REFUND_NO_REFERENCE: "No Paystack payment was found for this job. Refund it in the Paystack dashboard, then mark it as refunded another way.",
   COMMISSION_OVERDUE:
     "You owe PortBackhaul money from an earlier cash job. Open Earnings to settle it, then you can price new jobs.",
+  LOCATION_BLOCKED: "Location is blocked for this site. Allow it in your browser or phone settings, then try again.",
+  LOCATION_NOT_FOUND: "We couldn't find your location. Check that location is on in your phone's settings, then try again.",
+  LOCATION_UNSUPPORTED: "This page can't use your location. Open PortBackhaul at https://portbackhaul.app.",
+  PAYMENT_CODE_WRONG: "That code was not accepted. Check the latest SMS and try again, or ask for a new code.",
+  PAYMENT_CODE_TOO_SOON: "Please wait a minute before asking for a new code. The SMS can be slow.",
+  PAYMENT_NOT_WAITING: "This payment is no longer waiting for a code. Close this window and check the trip.",
   NOTHING_TO_PAY: "There is nothing to pay right now.",
   PAYOUT_DONE: "This has already been paid.",
   PAYOUT_IN_PROGRESS: "Paystack is already sending this payment. Check again in a few minutes.",

@@ -64,10 +64,27 @@ async function callTripMoney<T>(action: string, payload: Record<string, unknown>
   return data as T;
 }
 
+/** "NONE" means no payment is waiting. */
+export interface PaymentProgress {
+  status: "NONE" | "PROCESSING" | "SUCCESS" | "FAILED";
+  reference?: string;
+  /** The payer got a code by SMS and must type it in the app. */
+  needs_code?: boolean;
+  message?: string | null;
+  started_at?: string;
+}
+
+/** The code Paystack sent by SMS. Never the mobile money PIN. */
+export const submitPaymentCode = (paymentId: string, code: string) =>
+  callTripMoney<PaymentProgress>("submit_code", { payment_id: paymentId, code });
+
+export const requestNewPaymentCode = (paymentId: string) =>
+  callTripMoney<PaymentProgress>("new_code", { payment_id: paymentId });
+
 /** Asks Paystack about a payment that is still waiting. Best effort: Paystack's own message normally settles it. */
-export async function checkWaitingPayment(paymentId: string): Promise<string | null> {
+export async function checkWaitingPayment(paymentId: string): Promise<PaymentProgress | null> {
   try {
-    return (await callTripMoney<{ status: string }>("check_payment", { payment_id: paymentId })).status;
+    return await callTripMoney<PaymentProgress>("check_payment", { payment_id: paymentId });
   } catch (error) {
     console.warn("Could not check the payment", error);
     return null;

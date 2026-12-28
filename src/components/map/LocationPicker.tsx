@@ -1,5 +1,6 @@
-import { Loader2, MapPin, X } from "lucide-react";
+import { Loader2, LocateFixed, MapPin, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Marker, type MapRef } from "react-map-gl/mapbox";
 
 import { BaseMap, GHANA_CENTER, GHANA_ZOOM } from "@/components/map/BaseMap";
@@ -10,6 +11,8 @@ import {
   reverseGeocodeNearestPoi,
   type GeocodeResult,
 } from "@/hooks/use-geocode";
+import { describeError } from "@/lib/errors";
+import { currentPosition, type DevicePosition } from "@/lib/location";
 
 export interface PickedLocation {
   name: string;
@@ -43,10 +46,15 @@ function findMapLabelName(map: MapRef | null, lat: number, lng: number): string 
   if (!raw) return null;
 
   const point = raw.project([lng, lat]);
-  const features = raw.queryRenderedFeatures([
-    [point.x - LABEL_RADIUS_PX, point.y - LABEL_RADIUS_PX],
-    [point.x + LABEL_RADIUS_PX, point.y + LABEL_RADIUS_PX],
-  ]);
+  let features: GeoJSON.Feature[] & { layer?: { id: string } }[];
+  try {
+    features = raw.queryRenderedFeatures([
+      [point.x - LABEL_RADIUS_PX, point.y - LABEL_RADIUS_PX],
+      [point.x + LABEL_RADIUS_PX, point.y + LABEL_RADIUS_PX],
+    ]);
+  } catch {
+    return null; // The map is still loading. The address search names the place instead.
+  }
 
   let best: { name: string; dist: number } | null = null;
 
@@ -91,6 +99,9 @@ export function LocationPicker({
   const [searchText, setSearchText] = useState<string>(initial?.placeName ?? "");
   const [resolving, setResolving] = useState<boolean>(false);
   const [resolveError, setResolveError] = useState<string | null>(null);
+  const [here, setHere] = useState<DevicePosition | null>(null);
+  const [locating, setLocating] = useState<boolean>(false);
+  const [locateError, setLocateError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -99,6 +110,9 @@ export function LocationPicker({
     setSearchText(initial?.placeName ?? "");
     setResolveError(null);
     setResolving(false);
+    setHere(null);
+    setLocating(false);
+    setLocateError(null);
   }, [open, initial]);
 
   /**
@@ -171,6 +185,25 @@ export function LocationPicker({
     }
   }, []);
 
+  /** Shows where the person is and puts the pin there. They can still move it. */
+  const handleLocate = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+    setLocating(true);
+    setLocateError(null);
+    try {
+      const position = await currentPosition();
+      // They closed the map or picked another place while we were looking.
+      if (requestId !== requestIdRef.current) return;
+      setHere(position);
+      mapRef.current?.flyTo({ center: [position.lng, position.lat], zoom: 16, duration: 800 });
+      void resolvePoint(position.lat, position.lng);
+    } catch (error) {
+      if (requestId === requestIdRef.current) setLocateError(describeError(error));
+    } finally {
+      setLocating(false);
+    }
+  }, [resolvePoint]);
+
   const handleSuggestion = useCallback((result: GeocodeResult) => {
     requestIdRef.current += 1; // a search pick overrides any pending lookup
     setResolving(false);
@@ -231,7 +264,8 @@ export function LocationPicker({
 
   if (!open) return null;
 
-  return (
+  // Drawn on the page body: inside the page, the top bar covers its title and close button on phones.
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -258,6 +292,22 @@ export function LocationPicker({
             onSelect={handleSuggestion}
             placeholder="Search a community, port, street or town"
           />
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-2 w-full sm:w-auto"
+            onClick={() => void handleLocate()}
+            disabled={locating}
+          >
+            {locating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : <LocateFixed className="mr-2 h-4 w-4" aria-hidden />}
+            {locating ? "Finding your location…" : "Use my current location"}
+          </Button>
+          {locateError ? <p className="mt-2 text-sm text-destructive">{locateError}</p> : null}
+          {here && !locateError ? (
+            <p className="mt-2 text-xs text-muted-foreground">
+              The blue dot is you, to within about {Math.max(5, Math.round(here.accuracy))} metres. Drag the pin if it is not exact.
+            </p>
+          ) : null}
         </div>
 
         {/* Map */}
@@ -279,6 +329,15 @@ export function LocationPicker({
               cursor: "crosshair",
             }}
           >
+            {here ? (
+              <Marker longitude={here.lng} latitude={here.lat} anchor="center">
+                <span
+                  className="block h-4 w-4 rounded-full border-2 border-white bg-blue-600 shadow-md ring-8 ring-blue-600/20"
+                  role="img"
+                  aria-label="You are here"
+                />
+              </Marker>
+            ) : null}
             {pin ? (
               <Marker
                 longitude={pin.lng}
@@ -342,6 +401,7 @@ export function LocationPicker({
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

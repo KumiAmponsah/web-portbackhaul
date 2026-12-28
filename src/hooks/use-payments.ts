@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
-import { checkWaitingPayment } from "@/hooks/use-trip-money";
+import { checkWaitingPayment, type PaymentProgress } from "@/hooks/use-trip-money";
 import { describeError } from "@/lib/errors";
 import { functionErrorDetail } from "@/integrations/supabase/rpc";
 
@@ -192,15 +192,19 @@ export function useInitiateMomo() {
   });
 }
 
-/** Polls the authoritative server-side status while the charge is in flight. */
-export function useMomoStatus(reference: string | null, active: boolean, paymentId?: string) {
+/** Follows a payment while the payer approves it. Paystack asks not to be called more than every 10 seconds. */
+export function usePaymentProgress(paymentId: string | undefined, reference: string | null, active: boolean) {
   return useQuery({
-    queryKey: ["momo-status", reference],
-    enabled: Boolean(reference) && active,
-    refetchInterval: 8_000,
-    queryFn: async (): Promise<MomoTransaction> => {
-      if (paymentId) await checkWaitingPayment(paymentId);
-      return callPaymentsApi<MomoTransaction>("momo_status", { reference });
+    queryKey: ["momo-status", paymentId, reference],
+    enabled: Boolean(paymentId && reference) && active,
+    refetchInterval: 10_000,
+    queryFn: async (): Promise<PaymentProgress> => {
+      const progress = await checkWaitingPayment(paymentId!);
+      if (progress && progress.status !== "NONE") return progress;
+      // Paystack's own message settled it first, or the check failed: read the saved result.
+      const saved = await callPaymentsApi<MomoTransaction>("momo_status", { reference });
+      const done = saved.status === "SUCCESS" ? "SUCCESS" : ["FAILED", "CANCELLED"].includes(saved.status) ? "FAILED" : "PROCESSING";
+      return { status: done, reference: saved.reference, message: saved.failure_reason ?? saved.gateway_response };
     },
   });
 }

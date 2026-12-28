@@ -104,6 +104,11 @@ export function RouteMap({
       attributionControl: false,
     });
     instance.addControl(new mapboxgl.NavigationControl({ showCompass: false }), "top-left");
+    // Shows the person's own position, only when they tap it.
+    instance.addControl(
+      new mapboxgl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, showAccuracyCircle: true }),
+      "top-left",
+    );
     instance.on("load", () => {
       instance.addSource("route", { type: "geojson", data: lineFeature([]) });
       instance.addLayer({

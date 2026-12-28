@@ -42,7 +42,8 @@ interface AuthContextValue {
   isLoading: boolean;
   isEmailVerified: boolean;
   isApproved: boolean;
-  signUp: (input: SignUpInput) => Promise<void>;
+  /** Resolves to true when the person must confirm their email before signing in. */
+  signUp: (input: SignUpInput) => Promise<boolean>;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   resendVerification: (email: string) => Promise<void>;
@@ -151,7 +152,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * when it inserts the `profiles` row.
    */
   const signUp = useCallback(async (input: SignUpInput) => {
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email: input.email,
       password: input.password,
       options: {
@@ -165,6 +166,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
     });
     if (error) throw new Error(error.message);
+    // Supabase hides an existing address behind an empty account instead of an error.
+    if (data.user && data.user.identities?.length === 0) throw new Error("User already registered");
+    // A session here means "Confirm email" is switched off in Supabase. Nobody
+    // is let in straight from the sign-up form.
+    if (data.session) await supabase.auth.signOut();
+    return !data.session;
   }, []);
 
   const signIn = useCallback(async (email: string, password: string) => {

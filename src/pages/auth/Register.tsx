@@ -39,7 +39,7 @@ export default function Register() {
     }
     setBusy(true);
     try {
-      await signUp({
+      const mustConfirm = await signUp({
         email: email.trim(),
         password,
         fullName: fullName.trim(),
@@ -47,7 +47,12 @@ export default function Register() {
         companyName: companyName.trim() || undefined,
         role,
       });
-      toast.success("Verification email sent");
+      if (!mustConfirm) {
+        toast.success("Account created. Sign in to continue.");
+        navigate("/login", { replace: true });
+        return;
+      }
+      toast.success("Check your email to confirm your account.");
       navigate("/verify-email", {
         replace: true,
         state: { email: email.trim() },
