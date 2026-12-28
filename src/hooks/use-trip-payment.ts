@@ -1,7 +1,9 @@
 // src/hooks/use-trip-payment.ts
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 
 import { useAuth } from "@/hooks/use-auth";
+import { checkWaitingPayment } from "@/hooks/use-trip-money";
 import { supabase } from "@/integrations/supabase/client";
 import { describeError } from "@/lib/errors";
 import { paymentView, type Payer, type PaymentMethod } from "@/lib/payment";
@@ -42,8 +44,25 @@ export function useTripPayment(tripId: string | null | undefined) {
 }
 
 /** The trip's payment plus what it means for the signed-in person. */
-export function useTripPaymentView(trip: { id: string; clearing_agent_id: string | null } | null | undefined) {
+export function useTripPaymentView(
+  trip: { id: string; clearing_agent_id: string | null; status: string } | null | undefined,
+) {
   const { user } = useAuth();
   const { data: payment } = useTripPayment(trip?.id);
-  return { payment: payment ?? null, view: paymentView(payment, user?.id, trip?.clearing_agent_id) };
+  const view = paymentView(payment, user?.id, trip?.clearing_agent_id);
+  // Nobody pays for a cancelled job.
+  if (view && trip?.status === "CANCELLED") view.canPayMomo = false;
+
+  // Someone who paid and closed the page: ask Paystack once instead of showing "not paid".
+  const queryClient = useQueryClient();
+  const checkedId = useRef<string | null>(null);
+  const unpaidId = view?.canPayMomo ? payment?.id : undefined;
+  useEffect(() => {
+    if (!unpaidId || checkedId.current === unpaidId) return;
+    checkedId.current = unpaidId;
+    void checkWaitingPayment(unpaidId).then((status) => {
+      if (status === "SUCCESS") void queryClient.invalidateQueries({ queryKey: ["trip-payment"] });
+    });
+  }, [unpaidId, queryClient]);
+  return { payment: payment ?? null, view };
 }

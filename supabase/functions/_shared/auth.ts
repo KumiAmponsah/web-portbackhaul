@@ -7,6 +7,7 @@ export const corsHeaders = {
 };
 
 export class AuthError extends Error {
+  readonly __tag = "AuthError";
   constructor(message = "Unauthorized") {
     super(message);
     this.name = "AuthError";
@@ -14,6 +15,7 @@ export class AuthError extends Error {
 }
 
 export class AppError extends Error {
+  readonly __tag = "AppError";
   status: number;
   constructor(code: string, status = 400) {
     super(code);
@@ -142,10 +144,16 @@ export function json(body: unknown, status = 200): Response {
   });
 }
 
-/** Maps thrown errors onto structured, client-readable error codes. */
+/**
+ * Maps thrown errors onto structured, client-readable error codes.
+ *
+ * `instanceof` is unreliable across Deno module boundaries in the edge
+ * runtime, so errors are recognised by their tag.
+ */
 export function errorResponse(err: unknown): Response {
-  if (err instanceof AuthError) return json({ error: "ROLE_NOT_AUTHORIZED" }, 401);
-  if (err instanceof AppError) return json({ error: err.message }, err.status);
+  const e = (err ?? {}) as { __tag?: string; message?: string; status?: number };
+  if (e.__tag === "AuthError") return json({ error: "ROLE_NOT_AUTHORIZED" }, 401);
+  if (e.__tag === "AppError") return json({ error: e.message ?? "INTERNAL_ERROR" }, e.status ?? 400);
   console.error("Unhandled edge function error", err);
   return json({ error: "INTERNAL_ERROR" }, 500);
 }

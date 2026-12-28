@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/hooks/use-auth";
 import { useInitiateMomo, useMomoStatus } from "@/hooks/use-payments";
+import { checkWaitingPayment } from "@/hooks/use-trip-money";
 import { describeError } from "@/lib/errors";
 import { formatGhs } from "@/lib/format";
 
@@ -61,6 +62,7 @@ export function MomoPaymentDialog({ open, onOpenChange, target, onSettled }: Mom
   const { data: statusData, isError: statusError, refetch: refetchStatus } = useMomoStatus(
     reference,
     inFlight,
+    target?.paymentId,
   );
 
   useEffect(() => {
@@ -108,6 +110,12 @@ export function MomoPaymentDialog({ open, onOpenChange, target, onSettled }: Mom
     setErrorMessage(null);
 
     try {
+      // An earlier attempt may have expired, or may have gone through after all.
+      if ((await checkWaitingPayment(target.paymentId)) === "SUCCESS") {
+        setStage("success");
+        onSettled?.();
+        return;
+      }
       const result = await initiate.mutateAsync({
         paymentId: target.paymentId,
         fullName: fullName.trim(),
@@ -264,14 +272,16 @@ export function MomoPaymentDialog({ open, onOpenChange, target, onSettled }: Mom
             <div>
               <p className="text-lg font-bold">Payment confirmed</p>
               <p className="mt-1 text-sm text-muted-foreground">
-                {formatGhs(target.amountGhs)} received. The carrier settlement (90%) is queued automatically.
+                {formatGhs(target.amountGhs)} received. PortBackhaul holds it until the cargo is delivered.
               </p>
             </div>
             <dl className="space-y-1 rounded-lg border border-border p-4 text-left text-sm">
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted-foreground">Reference</dt>
-                <dd className="font-mono tabular">{reference}</dd>
-              </div>
+              {reference ? (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted-foreground">Reference</dt>
+                  <dd className="font-mono tabular">{reference}</dd>
+                </div>
+              ) : null}
               <div className="flex justify-between gap-3">
                 <dt className="text-muted-foreground">Amount paid</dt>
                 <dd className="font-mono font-semibold tabular">{formatGhs(target.amountGhs)}</dd>

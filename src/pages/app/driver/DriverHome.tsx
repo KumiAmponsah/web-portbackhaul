@@ -16,6 +16,7 @@ import {
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
+import { CommissionWarning } from "@/components/app/CommissionOwed";
 import { EmptyState } from "@/components/EmptyState";
 import { QueryErrorState } from "@/components/QueryErrorState";
 import { PageHeader } from "@/components/PageHeader";
@@ -135,6 +136,8 @@ export default function DriverHome() {
             : "No truck added yet"
         }
       />
+
+      <CommissionWarning linkToEarnings />
 
       {outstanding.length > 0 ? (
         <section className="panel p-6">

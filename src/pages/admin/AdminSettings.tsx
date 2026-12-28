@@ -21,6 +21,8 @@ export default function AdminSettings() {
   const update = useUpdatePlatformSetting();
 
   const [commission, setCommission] = useState<string>("");
+  const [callout, setCallout] = useState<string>("0");
+  const [dueDays, setDueDays] = useState<string>("2");
   const [autoAssign, setAutoAssign] = useState<boolean>(false);
   const [qrTtl, setQrTtl] = useState<string>("");
   const [gpsInterval, setGpsInterval] = useState<string>("");
@@ -30,6 +32,8 @@ export default function AdminSettings() {
     for (const row of settings) {
       const value = row.value;
       if (row.key === "commission_percent") setCommission(String(value));
+      if (row.key === "callout_fee_ghs") setCallout(String(value));
+      if (row.key === "commission_due_days") setDueDays(String(value));
       if (row.key === "auto_assign_drivers") setAutoAssign(value === true || value === "true");
       if (row.key === "qr_token_ttl_hours") setQrTtl(String(value));
       if (row.key === "gps_ping_interval_seconds") setGpsInterval(String(value));
@@ -45,6 +49,15 @@ export default function AdminSettings() {
     } catch (error) {
       toast.error(describeError(error));
     }
+  }
+
+  async function saveNumber(key: string, text: string, max: number, whole = false) {
+    const value = Number(text);
+    if (text.trim() === "" || !(value >= 0 && value <= max) || (whole && !Number.isInteger(value))) {
+      toast.error(`Enter a ${whole ? "whole " : ""}number from 0 to ${max.toLocaleString("en-GH")}.`);
+      return;
+    }
+    await save(key, value);
   }
 
   return (
@@ -92,6 +105,39 @@ export default function AdminSettings() {
               </div>
               <Button onClick={() => void save("commission_percent", Number(commission))} disabled={!canManage || update.isPending}>
                 {update.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                Save
+              </Button>
+            </div>
+          </section>
+
+          <section className="panel p-6">
+            <h2 className="text-base font-bold">Cash jobs: days to pay commission</h2>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              After a cash job is delivered, the driver has this many days to pay the commission. A driver who is late can't price new jobs.
+            </p>
+            <div className="mt-4 flex flex-wrap items-end gap-3">
+              <div className="w-40 space-y-1.5">
+                <Label htmlFor="due-days">Days</Label>
+                <Input id="due-days" type="number" min={0} max={60} step="1" value={dueDays} onChange={(e) => setDueDays(e.target.value)} disabled={!canManage} />
+              </div>
+              <Button variant="outline" onClick={() => void saveNumber("commission_due_days", dueDays, 60, true)} disabled={!canManage || update.isPending}>
+                Save
+              </Button>
+            </div>
+          </section>
+
+          <section className="panel p-6">
+            <h2 className="text-base font-bold">Driver's call-out fee</h2>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              Paid to the driver when the clearing agent cancels after the truck has reached the pickup point. It comes out of the customer's refund. Set 0 for a
+              full refund.
+            </p>
+            <div className="mt-4 flex flex-wrap items-end gap-3">
+              <div className="w-40 space-y-1.5">
+                <Label htmlFor="callout">Amount (GHS)</Label>
+                <Input id="callout" type="number" min={0} step="1" value={callout} onChange={(e) => setCallout(e.target.value)} disabled={!canManage} />
+              </div>
+              <Button variant="outline" onClick={() => void saveNumber("callout_fee_ghs", callout, 100000)} disabled={!canManage || update.isPending}>
                 Save
               </Button>
             </div>

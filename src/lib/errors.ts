@@ -63,6 +63,21 @@ export const ERROR_MESSAGES: Record<string, string> = {
   ALREADY_PAID: "This job is already paid, so the payment arrangement can't change.",
   PAYMENT_IN_PROGRESS: "A mobile money payment is in progress for this job. Wait for it to finish, then try again.",
   NOT_A_CASH_JOB: "This job is paid by mobile money, not cash.",
+  CANCEL_AFTER_LOADING:
+    "The truck is already being loaded, so this job can't be cancelled here. Report an issue on the cargo page and an administrator will decide.",
+  TRIP_CANCELLED: "This job was cancelled, so no payment can be made on it.",
+  PAYOUT_STARTED: "The driver's payment has already started for this job, so it can't be cancelled or refunded here. Contact support.",
+  REFUND_IN_PROGRESS: "Paystack is still working on the refund. Wait for it to finish, then try again.",
+  REFUND_NO_REFERENCE: "No Paystack payment was found for this job. Refund it in the Paystack dashboard, then mark it as refunded another way.",
+  COMMISSION_OVERDUE:
+    "You owe PortBackhaul money from an earlier cash job. Open Earnings to settle it, then you can price new jobs.",
+  NOTHING_TO_PAY: "There is nothing to pay right now.",
+  PAYOUT_DONE: "This has already been paid.",
+  PAYOUT_IN_PROGRESS: "Paystack is already sending this payment. Check again in a few minutes.",
+  PAYOUT_WAITING: "This payment didn't go through a short while ago. PortBackhaul has been told. You can try again in an hour.",
+  PAYOUT_ON_HOLD: "A reported issue on this cargo is still open. The driver is paid once an administrator settles it.",
+  PAYOUT_TOO_SMALL: "This amount is below the smallest transfer Paystack allows. PortBackhaul will pay it another way.",
+  PAYMENT_NOT_CONFIGURED: "This payment isn't switched on yet. Please contact PortBackhaul.",
   OTP_LOCKED: "Too many wrong codes. Ask the customer to issue a new delivery code.",
 };
 

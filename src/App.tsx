@@ -10,6 +10,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/hooks/use-auth";
 
 import AdminAuditLogs from "./pages/admin/AdminAuditLogs";
+import AdminCommissions from "./pages/admin/AdminCommissions";
 import AdminDisputes from "./pages/admin/AdminDisputes";
 import AdminIncidents from "./pages/admin/AdminIncidents";
 import AdminIntegrations from "./pages/admin/AdminIntegrations";
@@ -284,6 +285,7 @@ const App = () => (
                 <Route path="trips" element={<AdminTrips />} />
                 <Route path="incidents" element={<AdminIncidents />} />
                 <Route path="payments" element={<AdminPayments />} />
+                <Route path="commissions" element={<AdminCommissions />} />
                 <Route path="disputes" element={<AdminDisputes />} />
                 <Route path="audit-logs" element={<AdminAuditLogs />} />
                 <Route path="settings" element={<AdminSettings />} />

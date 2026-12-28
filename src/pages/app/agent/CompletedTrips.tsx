@@ -23,7 +23,7 @@ export default function CompletedTrips() {
 
   const tripByShipment = useMemo(() => {
     const map = new Map<string, NonNullable<typeof trips>[number]>();
-    for (const trip of trips ?? []) if (!map.has(trip.shipment_id)) map.set(trip.shipment_id, trip);
+    for (const trip of trips ?? []) if (trip.status !== "CANCELLED" && !map.has(trip.shipment_id)) map.set(trip.shipment_id, trip);
     return map;
   }, [trips]);
 

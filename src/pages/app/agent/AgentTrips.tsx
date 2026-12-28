@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { DemoBadge } from "@/components/DemoBadge";
+import { OpenRefunds } from "@/components/app/TripCancellation";
 import { EmptyState } from "@/components/EmptyState";
 import { QueryErrorState } from "@/components/QueryErrorState";
 import { PageHeader } from "@/components/PageHeader";
@@ -60,7 +61,7 @@ export default function AgentTrips() {
   const tripByShipment = useMemo(() => {
     const map = new Map<string, NonNullable<typeof trips>[number]>();
     for (const trip of trips ?? []) {
-      if (!map.has(trip.shipment_id)) map.set(trip.shipment_id, trip);
+      if (trip.status !== "CANCELLED" && !map.has(trip.shipment_id)) map.set(trip.shipment_id, trip);
     }
     return map;
   }, [trips]);
@@ -114,6 +115,8 @@ export default function AgentTrips() {
           </div>
         }
       />
+
+      <OpenRefunds />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <MetricCard

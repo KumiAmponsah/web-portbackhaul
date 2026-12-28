@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import { checkWaitingPayment } from "@/hooks/use-trip-money";
 import { describeError } from "@/lib/errors";
 import { functionErrorDetail } from "@/integrations/supabase/rpc";
 
@@ -192,23 +193,14 @@ export function useInitiateMomo() {
 }
 
 /** Polls the authoritative server-side status while the charge is in flight. */
-export function useMomoStatus(reference: string | null, active: boolean) {
+export function useMomoStatus(reference: string | null, active: boolean, paymentId?: string) {
   return useQuery({
     queryKey: ["momo-status", reference],
     enabled: Boolean(reference) && active,
-    refetchInterval: 5_000,
-    queryFn: async (): Promise<MomoTransaction> => callPaymentsApi<MomoTransaction>("momo_status", { reference }),
-  });
-}
-
-export function useVerifyMomo() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (reference: string) => callPaymentsApi<MomoTransaction>("verify_momo", { reference }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["momo-transactions"] });
-      void queryClient.invalidateQueries({ queryKey: ["payments"] });
+    refetchInterval: 8_000,
+    queryFn: async (): Promise<MomoTransaction> => {
+      if (paymentId) await checkWaitingPayment(paymentId);
+      return callPaymentsApi<MomoTransaction>("momo_status", { reference });
     },
   });
 }
@@ -236,19 +228,6 @@ export function useMomoStats() {
   });
 }
 
-export function useProcessPayout() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (payoutId: string) =>
-      callPaymentsApi<{ ok: boolean; status: string }>("process_payout", { payout_id: payoutId }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["momo-stats"] });
-      void queryClient.invalidateQueries({ queryKey: ["admin-table", "momo"] });
-    },
-  });
-}
-
 export function useInitiatePayment() {
   const queryClient = useQueryClient();
 
@@ -270,15 +249,6 @@ export function useRequestPaymentRelease() {
       void queryClient.invalidateQueries({ queryKey: ["payments"] });
       void queryClient.invalidateQueries({ queryKey: ["payouts"] });
     },
-  });
-}
-
-export function useRequestPayout() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (payoutId: string) => callPaymentsApi<{ ok: true }>("request_payout", { payout_id: payoutId }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["payouts"] }),
   });
 }
 

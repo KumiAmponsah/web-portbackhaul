@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { PaymentTermsPanel } from "@/components/app/PaymentTerms";
 import { ShareTrackingPanel } from "@/components/app/ShareTracking";
 import { IncidentList } from "@/components/app/TripIncidents";
+import { AdminCancelTrip, CancelTripButton, CancellationPanel } from "@/components/app/TripCancellation";
 import { TripProgress } from "@/components/app/TripProgress";
 import { MomoPaymentDialog, type MomoPaymentTarget } from "@/components/MomoPaymentDialog";
 import { PageHeader } from "@/components/PageHeader";
@@ -228,9 +229,13 @@ export default function TripDetail() {
         }
       />
 
-      <section className="panel p-6">
-        <TripProgress status={trip.status} />
-      </section>
+      {trip.status === "CANCELLED" ? (
+        <CancellationPanel tripId={trip.id} status={trip.status} agentId={trip.clearing_agent_id} />
+      ) : (
+        <section className="panel p-6">
+          <TripProgress status={trip.status} />
+        </section>
+      )}
 
       {canPay ? (
         <div className="panel flex flex-wrap items-center justify-between gap-3 border-primary/40 bg-primary/5 p-5">
@@ -245,7 +250,7 @@ export default function TripDetail() {
         </div>
       ) : null}
 
-      {payView && !payView.isPaid && payView.isMine && payView.isCash ? (
+      {payView && !payView.isPaid && payView.isMine && payView.isCash && trip.status !== "CANCELLED" ? (
         <div className="panel border-primary/40 bg-primary/5 p-5 text-sm">
           <span className="font-semibold">You pay in cash.</span> Give {formatGhs(Number(tripPayment!.amount_ghs))} to the driver
           and ask them to tap "I have received the cash" before you leave them. It then shows here as paid.
@@ -377,7 +382,7 @@ export default function TripDetail() {
               <Row label="Status" value={payView?.statusText ?? "Not created yet"} />
               {payView?.isCash ? null : <Row label="Reference" value={tripPayment?.provider_reference ?? "—"} mono />}
             </dl>
-            {isAgent && payView && !payView.isPaid ? (
+            {isAgent && payView && !payView.isPaid && trip.status !== "CANCELLED" ? (
               <div className="mt-4 border-t border-border pt-4">
                 <PaymentTermsPanel shipmentId={trip.shipment_id} />
               </div>
@@ -396,6 +401,9 @@ export default function TripDetail() {
               <ShareTrackingPanel shipmentId={trip.shipment_id} cargoRef={shipment?.cargo_ref ?? trip.trip_ref} />
             </section>
           ) : null}
+
+          {confirmsLoading ? <CancelTripButton tripId={trip.id} status={trip.status} /> : null}
+          {isAdmin ? <AdminCancelTrip tripId={trip.id} status={trip.status} paidGhs={paymentSettled ? Number(tripPayment!.amount_ghs) : 0} /> : null}
 
           {shipment ? (
             <Button asChild variant="outline" className="w-full">

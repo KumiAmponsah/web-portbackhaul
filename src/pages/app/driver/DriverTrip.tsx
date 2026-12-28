@@ -17,6 +17,7 @@ import { toast } from "sonner";
 
 import { useLocationSharing } from "@/components/app/LocationSharing";
 import { IncidentList, ReportProblemDialog } from "@/components/app/TripIncidents";
+import { CancelTripButton, CancellationPanel } from "@/components/app/TripCancellation";
 import { PageHeader } from "@/components/PageHeader";
 import { QueryErrorState } from "@/components/QueryErrorState";
 import { RouteMap } from "@/components/RouteMap";
@@ -38,6 +39,7 @@ import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/use-auth";
 import { useShipment } from "@/hooks/use-shipments";
 import { useConfirmCashReceived, useConfirmTripDelivery, useTripIncidents, useTripPeople } from "@/hooks/use-transport";
+import { usePayDriver } from "@/hooks/use-trip-money";
 import { useTripPaymentView } from "@/hooks/use-trip-payment";
 import { useDriverAdvanceTrip, useTrip, useTripHistory, useTripLocations } from "@/hooks/use-trips";
 import { useRoute } from "@/hooks/use-route";
@@ -60,6 +62,7 @@ export default function DriverTrip() {
   const { data: people } = useTripPeople(id);
   const { data: incidents } = useTripIncidents(id);
   const { payment, view: payView } = useTripPaymentView(trip);
+  const payDriver = usePayDriver();
   const confirmCash = useConfirmCashReceived();
   const sharingCtx = useLocationSharing();
 
@@ -188,7 +191,13 @@ export default function DriverTrip() {
         receiverName: receiverName.trim(),
         evidence,
       });
-      toast.success(payView?.isCash ? "Delivery confirmed." : "Delivery confirmed. Your payment release has been requested.");
+      if (payView?.isCash) {
+        toast.success("Delivery confirmed. See Earnings for the commission to pay.");
+      } else {
+        toast.success("Delivery confirmed. Your money is on its way.");
+        // If this fails, the driver can ask again under Earnings and an administrator sees it.
+        payDriver.mutate(trip!.id, { onError: (err) => toast.error(describeError(err)) });
+      }
       setOtp("");
     } catch (err) {
       toast.error(describeError(err));
@@ -256,6 +265,8 @@ export default function DriverTrip() {
         ) : null}
       </section>
 
+      <CancellationPanel tripId={trip.id} status={trip.status} agentId={trip.clearing_agent_id} />
+
       {payView && payment ? (
         <section className="panel flex flex-wrap items-center justify-between gap-4 p-5">
           <div className="min-w-0 text-sm">
@@ -266,7 +277,7 @@ export default function DriverTrip() {
             </p>
             <p className={payView.isPaid ? "text-status-verified" : "text-muted-foreground"}>{payView.statusText}</p>
           </div>
-          {payView.isCash && !payView.isPaid ? (
+          {payView.isCash && !payView.isPaid && trip.status !== "CANCELLED" ? (
             <Button variant="outline" onClick={() => setCashOpen(true)} disabled={confirmCash.isPending}>
               <Banknote className="mr-2 h-4 w-4" aria-hidden />
               I have received the cash
@@ -308,6 +319,8 @@ export default function DriverTrip() {
           Report a problem with the truck or trip
         </Button>
       ) : null}
+
+      <CancelTripButton tripId={trip.id} status={trip.status} />
 
       {(incidents ?? []).length > 0 ? (
         <section className="panel p-6">
@@ -487,7 +500,8 @@ export default function DriverTrip() {
           <AlertDialogHeader>
             <AlertDialogTitle>Received {payment ? formatGhs(Number(payment.amount_ghs)) : ""} in cash?</AlertDialogTitle>
             <AlertDialogDescription>
-              Count the money first. The clearing agent and the cargo owner are told, and you can't undo this.
+              Count the money first. The clearing agent and the cargo owner are told, and you can't undo this. You pay PortBackhaul its
+              commission after delivery.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

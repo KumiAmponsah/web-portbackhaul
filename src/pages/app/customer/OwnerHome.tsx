@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowRight, CheckCircle2, CreditCard, MapPin, Navigation
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 
+import { OpenRefunds } from "@/components/app/TripCancellation";
 import { TripProgress } from "@/components/app/TripProgress";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
@@ -48,6 +49,8 @@ export default function OwnerHome() {
         subtitle={profile?.company_name || profile?.full_name || undefined}
         meta={delivered > 0 ? <Link to="/app/owner/completed" className="hover:text-foreground hover:underline">{delivered} delivered</Link> : null}
       />
+
+      <OpenRefunds />
 
       {isError ? (
         <div className="panel">

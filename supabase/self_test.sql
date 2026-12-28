@@ -232,6 +232,12 @@ begin
     perform pg_temp.pb_expect(format('select public.share_tracking(%L, ''someone.else@example.invalid'')', v_shipment), 'TRACKING_LOCKED');
     v_steps := v_steps || v_now;
 
+    v_now := 'nobody can cancel once the cargo is loaded';
+    perform pg_temp.pb_expect(format('select public.cancel_trip(%L, ''Self-test'')', v_trip), 'CANCEL_AFTER_LOADING');
+    perform pg_temp.pb_act_as(v_driver);
+    perform pg_temp.pb_expect(format('select public.cancel_trip(%L, ''Self-test'')', v_trip), 'CANCEL_AFTER_LOADING');
+    v_steps := v_steps || v_now;
+
     v_now := 'driver shares location, and the owner and the agent both see it';
     perform pg_temp.pb_act_as(v_driver);
     perform public.driver_advance_trip(p_trip_id => v_trip, p_action => 'START_TRIP');
@@ -281,6 +287,134 @@ begin
     if not (v_res ->> 'ok')::boolean then raise exception '%', v_res ->> 'error'; end if;
     select status into v_txt from public.trip_assignments where id = v_trip;
     if v_txt not in ('DELIVERY_CONFIRMED', 'COMPLETED') then raise exception 'trip is %', v_txt; end if;
+    v_steps := v_steps || v_now;
+
+    v_now := 'the driver owes PortBackhaul its commission on the cash job';
+    select value #>> '{}' into v_txt from public.platform_settings where key = 'commission_percent';
+    select count(*) into v_n from public.commission_dues
+      where trip_id = v_trip and driver_profile_id = v_driver and status = 'OWED' and due_at > now()
+        and amount_ghs = round(4500 * coalesce(v_txt, '10')::numeric / 100, 2);
+    if v_n <> 1 then
+      raise exception 'expected % percent of 4500, found %', v_txt,
+        coalesce((select to_jsonb(c)::text from public.commission_dues c where c.trip_id = v_trip), 'nothing');
+    end if;
+    v_steps := v_steps || v_now;
+
+    v_now := 'a driver who is late with commission cannot price a new job until it is paid';
+    update public.commission_dues set due_at = now() - interval '1 minute' where trip_id = v_trip;
+    perform pg_temp.pb_act_as(v_agent);
+    v_book := public.book_transport(
+      p_truck_type => 'FLATBED', p_capacity => 20, p_pickup_at => now() + interval '1 day',
+      p_origin => 'Tema Port', p_destination => 'Kumasi', p_description => 'Self-test cargo 2', p_weight_kg => 18000);
+    v_shipment := (v_book ->> 'shipment_id')::uuid;
+    perform public.set_payment_terms(v_shipment, 'AGENT', 'CASH');
+    perform pg_temp.pb_act_as(v_driver);
+    perform pg_temp.pb_expect(format('select public.submit_transport_quote(%L, 4500)', v_book ->> 'assignment_id'), 'COMMISSION_OVERDUE');
+    perform public.pb_start_commission_payment(v_driver, 'selftest-' || v_driver);
+    perform public.pb_finish_commission_payment('selftest-' || v_driver, true,
+      (select round(amount_ghs * 100)::bigint from public.commission_dues where trip_id = v_trip));
+    if (public.my_commission() ->> 'to_pay_ghs')::numeric <> 0 then raise exception 'it still shows as owed'; end if;
+    v_quote := public.submit_transport_quote((v_book ->> 'assignment_id')::uuid, 4500);
+    v_steps := v_steps || v_now;
+
+    v_now := 'agent cancels before the truck arrives: full refund, and the driver is free again';
+    perform pg_temp.pb_act_as(v_agent);
+    v_trip := public.accept_transport_quote(v_quote);
+    perform pg_temp.pb_act_as(v_driver);
+    perform public.confirm_cash_received(v_trip);
+    perform pg_temp.pb_act_as(v_owner);
+    perform pg_temp.pb_expect(format('select public.cancel_trip(%L, ''Self-test'')', v_trip), 'RESOURCE_NOT_AUTHORIZED');
+    perform pg_temp.pb_act_as(v_agent);
+    v_res := public.cancel_trip(v_trip, 'Self-test');
+    if (v_res ->> 'refund_ghs')::numeric <> 4500 then raise exception '%', v_res; end if;
+    if public.pb_driver_is_busy((select id from public.drivers where profile_id = v_driver)) then raise exception 'the driver is still busy'; end if;
+    v_steps := v_steps || v_now;
+
+    v_now := 'the payer confirms the cash came back, and the commission is removed';
+    perform pg_temp.pb_act_as(v_driver);
+    perform pg_temp.pb_expect(format('select public.confirm_cash_refunded(%L)', v_trip), 'ROLE_NOT_AUTHORIZED');
+    perform pg_temp.pb_act_as(v_agent);
+    perform public.confirm_cash_refunded(v_trip);
+    select status into v_txt from public.commission_dues where trip_id = v_trip;
+    if v_txt is distinct from 'VOID' then raise exception 'commission is %', v_txt; end if;
+    v_steps := v_steps || v_now;
+
+    v_now := 'the same cargo can be booked again, and the call-out fee applies after the truck arrives';
+    update public.platform_settings set value = '200' where key = 'callout_fee_ghs';
+    v_book := public.book_transport(
+      p_truck_type => 'FLATBED', p_capacity => 20, p_pickup_at => now() + interval '1 day',
+      p_origin => 'Tema Port', p_destination => 'Kumasi', p_shipment_id => v_shipment);
+    perform pg_temp.pb_act_as(v_driver);
+    v_quote := public.submit_transport_quote((v_book ->> 'assignment_id')::uuid, 4500);
+    perform pg_temp.pb_act_as(v_agent);
+    perform public.set_payment_terms(v_shipment, 'AGENT', 'CASH');
+    v_trip := public.accept_transport_quote(v_quote);
+    perform pg_temp.pb_act_as(v_driver);
+    perform public.confirm_cash_received(v_trip);
+    perform public.driver_advance_trip(p_trip_id => v_trip, p_action => 'CONFIRM_ARRIVAL');
+    if (public.cancel_trip_preview(v_trip) ->> 'refund_ghs')::numeric <> 4500 then raise exception 'a driver cancelling must refund everything'; end if;
+    perform pg_temp.pb_act_as(v_agent);
+    v_res := public.cancel_trip(v_trip, 'Self-test');
+    if (v_res ->> 'refund_ghs')::numeric <> 4300 or (v_res ->> 'driver_ghs')::numeric <> 200 then raise exception '%', v_res; end if;
+    v_steps := v_steps || v_now;
+
+    v_now := 'a delivered mobile money job records the driver''s share once, and a cash job records none';
+    v_book := public.book_transport(
+      p_truck_type => 'FLATBED', p_capacity => 20, p_pickup_at => now() + interval '1 day',
+      p_origin => 'Tema Port', p_destination => 'Kumasi', p_shipment_id => v_shipment);
+    perform pg_temp.pb_act_as(v_driver);
+    v_quote := public.submit_transport_quote((v_book ->> 'assignment_id')::uuid, 4500);
+    perform pg_temp.pb_act_as(v_agent);
+    perform public.set_payment_terms(v_shipment, 'AGENT', 'MOMO');
+    v_trip := public.accept_transport_quote(v_quote);
+    update public.payments set status = 'PAID' where trip_id = v_trip;
+    perform pg_temp.pb_act_as(v_driver);
+    perform public.driver_advance_trip(p_trip_id => v_trip, p_action => 'CONFIRM_ARRIVAL');
+    perform pg_temp.pb_act_as(v_agent);
+    perform public.confirm_trip_loading(v_trip, true);
+    perform pg_temp.pb_act_as(v_driver);
+    perform public.driver_advance_trip(p_trip_id => v_trip, p_action => 'START_TRIP');
+    perform public.driver_advance_trip(p_trip_id => v_trip, p_action => 'ARRIVED_DESTINATION');
+    perform pg_temp.pb_act_as(v_agent);
+    v_code := public.issue_trip_delivery_code(v_trip);
+    perform pg_temp.pb_act_as(v_driver);
+    v_res := public.confirm_trip_delivery(v_trip, v_code, 'Self Test Receiver');
+    if not (v_res ->> 'ok')::boolean then raise exception '%', v_res ->> 'error'; end if;
+    select value #>> '{}' into v_txt from public.platform_settings where key = 'commission_percent';
+    select count(*) into v_n from public.payouts where trip_id = v_trip and recipient_id = v_driver and status = 'PENDING'
+      and amount_ghs = 4500 - round(4500 * coalesce(v_txt, '10')::numeric / 100, 2);
+    if v_n <> 1 then raise exception '% payouts were recorded', v_n; end if;
+    select count(*) into v_n from public.payouts where recipient_id = v_driver;
+    if v_n <> 1 then raise exception 'a cash job also recorded a payout'; end if;
+    select count(*) into v_n from public.commission_dues where trip_id = v_trip;
+    if v_n <> 0 then raise exception 'a mobile money job also recorded cash commission'; end if;
+    v_steps := v_steps || v_now;
+
+    v_now := 'the driver''s share is sent once, and a failed payment can be tried again (no real money moves)';
+    insert into public.payment_transactions (payer_id, recipient_user_id, trip_id, amount_pesewas, currency, email, full_name, phone, momo_provider, purpose, reference, request_key, status, payout_status, metadata)
+    values (v_agent, v_driver, v_trip, 450000, 'GHS', 'self-test@example.invalid', 'Self Test', '0240000000', 'MTN', 'TRANSPORT_FEE', 'pb-self-test-' || v_trip, gen_random_uuid(), 'SUCCESS', 'PENDING', '{}');
+    insert into public.payout_records (transaction_id, recipient_user_id, amount_pesewas, currency, status, attempts, recipient_code_snapshot)
+    select id, v_driver, 405000, 'GHS', 'PENDING', 0, 'RCP_self_test' from public.payment_transactions where reference = 'pb-self-test-' || v_trip;
+    v_res := public.pb_claim_driver_transfer(v_trip, true);
+    perform pg_temp.pb_expect(format('select public.pb_claim_driver_transfer(%L, true)', v_trip), 'PAYOUT_IN_PROGRESS');
+    perform public.pb_finish_driver_transfer(v_res ->> 'reference', false, 'Self-test');
+    v_res := public.pb_claim_driver_transfer(v_trip, true);
+    perform public.pb_finish_driver_transfer(v_res ->> 'reference', true, null);
+    perform pg_temp.pb_expect(format('select public.pb_claim_driver_transfer(%L, true)', v_trip), 'PAYOUT_DONE');
+    select count(*) into v_n from public.payouts where trip_id = v_trip and status = 'PAID';
+    if v_n <> 1 then raise exception 'the payout was not marked as paid'; end if;
+    v_steps := v_steps || v_now;
+
+    v_now := 'a waiting payment is settled once, and a Paystack message finishes a payment to a driver';
+    update public.payment_transactions set status = 'PROCESSING', payout_status = 'NONE' where reference = 'pb-self-test-' || v_trip;
+    if public.pb_settle_charge('pb-self-test-' || v_trip, true, 450000) <> 'SUCCESS' then raise exception 'the payment was not settled'; end if;
+    select count(*) into v_n from public.payment_status_history h join public.payment_transactions x on x.id = h.transaction_id
+      where x.reference = 'pb-self-test-' || v_trip and h.new_status = 'SUCCESS' and h.source = 'VERIFY';
+    if v_n <> 1 then raise exception 'the payment history has % rows', v_n; end if;
+    insert into public.payment_webhook_events (provider, provider_event_id, event_type, reference, payload, processed_at)
+    values ('PAYSTACK', 'pb-self-test-' || v_trip, 'transfer.reversed', v_res ->> 'reference', '{}', now());
+    select count(*) into v_n from public.payouts where trip_id = v_trip and status = 'PENDING';
+    if v_n <> 1 then raise exception 'the returned money was not opened again'; end if;
     v_steps := v_steps || v_now;
 
     v_now := null;

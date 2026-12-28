@@ -54,7 +54,7 @@ export default function ShipmentDetail() {
   const { data: shipment, isLoading, isError, error, refetch } = useShipment(id);
   const { data: trips } = useTrips();
 
-  const trip = useMemo(() => (trips ?? []).find((t) => t.shipment_id === id) ?? null, [trips, id]);
+  const trip = useMemo(() => (trips ?? []).find((t) => t.shipment_id === id && t.status !== "CANCELLED") ?? null, [trips, id]);
   const { payment: tripPayment, view: payView } = useTripPaymentView(trip);
   const { data: people } = useTripPeople(trip?.id);
   const { data: history } = useTripHistory(trip?.id);
