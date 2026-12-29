@@ -59,6 +59,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   PAYER_REQUIRED: "Choose who pays (clearing agent or cargo owner) and how, before accepting a price.",
   OWNER_NOT_LINKED:
     "The cargo owner can't pay by mobile money until their account is approved and linked to this cargo. Share tracking with them first, or choose another way to pay.",
+  CONSIGNEE_REQUIRED: "Enter the consignee's name and a valid phone number.",
   OWNER_EMAIL_INVALID: "Enter the cargo owner's email address.",
   OWNER_EMAIL_WRONG_ROLE: "That email belongs to an account that is not a cargo owner. Ask the owner for the email they track cargo with.",
   TRACKING_LOCKED: "The cargo owner can't be changed: they sent this cargo themselves, or it is already being loaded.",

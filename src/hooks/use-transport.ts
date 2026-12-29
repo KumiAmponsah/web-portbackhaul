@@ -90,7 +90,14 @@ export interface CustomerRequest {
   offered_fee_ghs: number | null;
   status: string;
   created_at: string;
-  shipment: { id: string; cargo_ref: string | null; description: string | null; weight_kg: number | null } | null;
+  shipment: {
+    id: string;
+    cargo_ref: string | null;
+    description: string | null;
+    weight_kg: number | null;
+    consignee_name: string | null;
+    consignee_contact: string | null;
+  } | null;
   trip: { id: string; trip_ref: string; status: string } | null;
 }
 
@@ -116,7 +123,9 @@ export function useCustomerRequests() {
       const ids = list.map((r) => r.id);
       const [shipments, trips] = await Promise.all([
         shipmentIds.length
-          ? supabase.from("cargo_shipments").select("id, cargo_ref, description, weight_kg").in("id", shipmentIds)
+          ? supabase.from("cargo_shipments")
+              .select("id, cargo_ref, description, weight_kg, consignee_name, consignee_contact")
+              .in("id", shipmentIds)
           : Promise.resolve({ data: [], error: null }),
         ids.length
           ? supabase.from("trip_assignments").select("id, trip_ref, status, assignment_id").in("assignment_id", ids)
@@ -194,6 +203,16 @@ export function useSetPaymentTerms() {
   return useMutation({
     mutationFn: ({ shipmentId, payer, method }: { shipmentId: string; payer: Payer; method: PaymentMethod }) =>
       callRpc<void>("set_payment_terms", { p_shipment_id: shipmentId, p_payer: payer, p_method: method }),
+    onSuccess: () => refreshTransport(queryClient),
+  });
+}
+
+/** Adds the consignee's name and phone to cargo that was saved without them. */
+export function useSaveConsignee() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ shipmentId, name, phone }: { shipmentId: string; name: string; phone: string }) =>
+      callRpc<void>("save_consignee", { p_shipment_id: shipmentId, p_name: name, p_phone: phone }),
     onSuccess: () => refreshTransport(queryClient),
   });
 }

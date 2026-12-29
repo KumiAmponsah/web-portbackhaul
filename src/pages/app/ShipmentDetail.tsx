@@ -254,6 +254,7 @@ export default function ShipmentDetail() {
 
         <InfoPanel icon={MapPin} title="Consignee & route" tone="pending">
           <Row label="Consignee" value={shipment.consignee_name ?? "—"} />
+          {isAgent ? <Row label="Consignee phone" value={shipment.consignee_contact ?? "—"} /> : null}
           <Row
             label="Route"
             value={`${shipment.pickup_location_text ?? "—"} → ${shipment.destination_city ?? "—"}, ${shipment.destination_country ?? ""}`}

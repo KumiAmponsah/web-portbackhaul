@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
 import { CargoTypeSelect, PlaceField } from "@/components/app/CargoFields";
+import { ConsigneeContactFields, consigneeNeeds, isEmail, isPhone, TellConsigneeNotice } from "@/components/app/Consignee";
 import { PaymentTermsFields } from "@/components/app/PaymentTerms";
 import { LocationPicker, type PickedLocation } from "@/components/map/LocationPicker";
 import { RoutePreviewMap } from "@/components/map/RoutePreviewMap";
@@ -17,7 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useMatchedTrucks } from "@/hooks/use-assignments";
 import { useRoute } from "@/hooks/use-route";
 import { useShipment } from "@/hooks/use-shipments";
-import { useBookTransport, useShipmentTerms } from "@/hooks/use-transport";
+import { useBookTransport, useSaveConsignee, useShipmentTerms } from "@/hooks/use-transport";
 import { describeError } from "@/lib/errors";
 import type { Payer, PaymentMethod } from "@/lib/payment";
 import { TRUCK_TYPES } from "@/lib/status";
@@ -35,8 +36,9 @@ export default function BookTruck() {
   const { data: existing, isLoading: loadingShipment } = useShipment(shipmentId ?? undefined);
 
   const book = useBookTransport();
+  const saveConsignee = useSaveConsignee();
 
-  const { data: terms } = useShipmentTerms(shipmentId);
+  const { data: terms, isLoading: loadingTerms } = useShipmentTerms(shipmentId);
   const [payer, setPayer] = useState<Payer | null>(null);
   const [method, setMethod] = useState<PaymentMethod | null>(null);
   const [ownerEmail, setOwnerEmail] = useState("");
@@ -65,6 +67,8 @@ export default function BookTruck() {
     setOrigin((v) => v || existing.pickup_location_text || "");
     setDestination((v) => v || existing.destination_city || "");
     setCategory(existing.cargo_type || "GENERAL");
+    setConsigneeName((v) => v || existing.consignee_name || "");
+    setConsigneeContact((v) => v || existing.consignee_contact || "");
     if (existing.expected_pickup_date) setPickupDate((v) => v || existing.expected_pickup_date!.slice(0, 10));
     if (existing.weight_kg) setCapacity((v) => (v === "20" ? String(Math.max(1, Math.ceil(existing.weight_kg! / 1000))) : v));
   }, [existing]);
@@ -75,7 +79,8 @@ export default function BookTruck() {
   }, [terms?.payer, terms?.payment_method]);
 
   const capacityNumber = Number(capacity) || 0;
-  const ownerKnown = Boolean(terms && terms.owner_state !== "NONE");
+  const ownerState = terms?.owner_state ?? "NONE";
+  const needs = consigneeNeeds(payer, method, ownerState);
 
   const matches = useMatchedTrucks({
     truckType,
@@ -123,9 +128,25 @@ export default function BookTruck() {
       toast.error("Choose who pays, and whether it is mobile money or cash.");
       return;
     }
+    if (needs.email && !isEmail(ownerEmail)) {
+      toast.error("Enter the consignee's email. They need it to pay by mobile money.");
+      return;
+    }
+    if (needs.contact && (!consigneeName.trim() || !isPhone(consigneeContact))) {
+      toast.error("Enter the consignee's name and a valid phone number. They are paying in cash.");
+      return;
+    }
 
     const pickupAt = new Date(`${pickupDate}T${pickupTime || "07:00"}:00`).toISOString();
     try {
+      // New cargo is saved with these details. Cargo already in the system needs them added first.
+      if (
+        shipmentId &&
+        needs.contact &&
+        (consigneeName.trim() !== existing?.consignee_name || consigneeContact.trim() !== existing?.consignee_contact)
+      ) {
+        await saveConsignee.mutateAsync({ shipmentId, name: consigneeName.trim(), phone: consigneeContact.trim() });
+      }
       await book.mutateAsync({
         shipmentId,
         truckType,
@@ -147,7 +168,7 @@ export default function BookTruck() {
         truckId: preferredTruck,
         payer,
         paymentMethod: method,
-        ownerEmail: ownerKnown ? null : ownerEmail.trim() || null,
+        ownerEmail: ownerState === "NONE" ? ownerEmail.trim() || null : null,
       });
       toast.success(
         preferredTruck
@@ -167,7 +188,7 @@ export default function BookTruck() {
       <PageHeader
         eyebrow="Clearing agent"
         title={existing ? `Request a truck for ${existing.cargo_ref}` : "Request a truck"}
-        subtitle="Describe the goods and the route, say who pays, and share tracking with the cargo owner."
+        subtitle="Describe the goods and the route, say who pays, and add the consignee."
       />
 
       <form onSubmit={(e) => void handleSubmit(e)} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -208,19 +229,6 @@ export default function BookTruck() {
                     <Label htmlFor="container">Container number (optional)</Label>
                     <Input id="container" className="uppercase" value={container} onChange={(e) => setContainer(e.target.value)} />
                   </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="consignee">Consignee name (optional)</Label>
-                        <Input id="consignee" value={consigneeName} onChange={(e) => setConsigneeName(e.target.value)} />
-                      </div>
-                      <div className="space-y-1.5 sm:col-span-2">
-                        <Label htmlFor="consignee-contact">Consignee phone (optional)</Label>
-                        <Input
-                          id="consignee-contact"
-                          inputMode="tel"
-                          value={consigneeContact}
-                          onChange={(e) => setConsigneeContact(e.target.value)}
-                        />
-                      </div>
                 </div>
               </div>
             )}
@@ -324,34 +332,48 @@ export default function BookTruck() {
           </section>
 
           <section className="panel p-6">
-            <h2 className="text-lg font-bold">Share tracking with the cargo owner</h2>
-            {ownerKnown ? (
-              <p className="mt-1.5 text-sm text-muted-foreground">
-                Already shared with {terms?.owner_name ?? terms?.owner_email ?? "the cargo owner"}.
-              </p>
-            ) : (
-              <div className="mt-1.5 space-y-3">
-                <p className="text-sm text-muted-foreground">
-                  The owner then sees the goods, the driver, the truck and the live map, just as you do. You can also do this
-                  later.
-                </p>
-                <div className="space-y-1.5">
-                  <Label htmlFor="owner-email">Cargo owner's email{payer === "OWNER" && method === "MOMO" ? "" : " (optional)"}</Label>
-                  <Input
-                    id="owner-email"
-                    type="email"
-                    value={ownerEmail}
-                    onChange={(e) => setOwnerEmail(e.target.value)}
-                    placeholder="owner@example.com"
+            <h2 className="text-lg font-bold">Consignee (cargo owner)</h2>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              {ownerState === "LINKED"
+                ? `Already linked to ${terms?.owner_name ?? terms?.owner_email ?? "the cargo owner"}. They see the goods, the driver and the live map.`
+                : "The person receiving the goods. With their email, they can see the goods, the driver, the truck and the live map, just as you do."}
+            </p>
+            {ownerState !== "LINKED" ? (
+              <div className="mt-4 space-y-4">
+                {!shipmentId || needs.contact ? (
+                  <ConsigneeContactFields
+                    idPrefix="consignee"
+                    name={consigneeName}
+                    phone={consigneeContact}
+                    onName={setConsigneeName}
+                    onPhone={setConsigneeContact}
+                    required={needs.contact}
                   />
-                  {payer === "OWNER" && method === "MOMO" ? (
-                    <p className="text-xs text-status-pending">
-                      The owner needs their own approved account to pay by mobile money before you can accept a price.
-                    </p>
-                  ) : null}
-                </div>
+                ) : null}
+                {ownerState === "INVITED" ? (
+                  <p className="break-words text-sm text-muted-foreground">Email: {terms?.owner_email}. Waiting for their account.</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="owner-email">Consignee email{needs.email ? "" : " (optional)"}</Label>
+                    <Input
+                      id="owner-email"
+                      type="email"
+                      value={ownerEmail}
+                      onChange={(e) => setOwnerEmail(e.target.value)}
+                      placeholder="owner@example.com"
+                      required={needs.email}
+                    />
+                  </div>
+                )}
+                {payer === "OWNER" && method === "MOMO" ? (
+                  <p className="text-xs text-status-pending">
+                    The consignee needs their own approved account with this email to pay by mobile money. You can accept a price
+                    once it is approved.
+                  </p>
+                ) : null}
+                {needs.contact ? <TellConsigneeNotice name={consigneeName.trim()} /> : null}
               </div>
-            )}
+            ) : null}
           </section>
 
             <section className="panel p-6">
@@ -416,8 +438,8 @@ export default function BookTruck() {
             <Button type="button" variant="outline" asChild>
               <Link to="/app/agent/requests">My requests</Link>
             </Button>
-            <Button type="submit" size="lg" disabled={book.isPending || (Boolean(shipmentId) && !existing)}>
-              {book.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+            <Button type="submit" size="lg" disabled={book.isPending || saveConsignee.isPending || loadingTerms || (Boolean(shipmentId) && !existing)}>
+              {book.isPending || saveConsignee.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
               Send truck request
             </Button>
           </div>

@@ -3,6 +3,7 @@ import { CheckCircle2, Clock, Loader2, Plus, Star, Truck, X } from "lucide-react
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
+import { consigneeNeeds } from "@/components/app/Consignee";
 import { PaymentTermsPanel } from "@/components/app/PaymentTerms";
 import { ShareTrackingPanel } from "@/components/app/ShareTracking";
 import { EmptyState } from "@/components/EmptyState";
@@ -133,6 +134,10 @@ function RequestCard({
   const isOpen = OPEN_STATUSES.includes(request.status);
   const youPay = terms?.payer === "AGENT";
   const isCash = terms?.payment_method === "CASH";
+  /** Cash from an owner with no linked account: the app can't tell them, so the agent must. */
+  const tellThem = terms ? consigneeNeeds(terms.payer, terms.payment_method, terms.owner_state).contact : false;
+  const consignee = request.shipment?.consignee_name || "the consignee";
+  const consigneePhone = request.shipment?.consignee_contact;
   /** Why a price can't be accepted yet, if anything is missing. */
   const blocker = !terms
     ? null
@@ -152,7 +157,10 @@ function RequestCard({
           ? "Price accepted. Pay now so the driver can start."
           : youPay
             ? "Price accepted. Pay the driver in cash. They confirm it in the app."
-            : "Price accepted. The cargo owner has been asked to pay.",
+            : tellThem
+              ? `Price accepted. Now tell ${consignee}${consigneePhone ? ` (${consigneePhone})` : ""} to pay the driver ${formatGhs(quote.amount_ghs)} in cash. PortBackhaul has not told them.`
+              : "Price accepted. The cargo owner has been asked to pay.",
+        tellThem ? { duration: 15_000 } : undefined,
       );
       navigate(`/app/trips/${tripId}${youPay && !isCash ? "?pay=1" : ""}`);
     } catch (error) {
@@ -303,11 +311,12 @@ function RequestCard({
             <AlertDialogDescription>
               {confirming?.driver_name ?? "The driver"} ({confirming?.registration_no ?? "truck"}) will be booked for this job
               and the other prices are declined.{" "}
-              {youPay ? "You pay" : `${terms?.owner_name ?? "The cargo owner"} pays`}{" "}
+              {youPay ? "You pay" : `${terms?.owner_name ?? request.shipment?.consignee_name ?? "The cargo owner"} pays`}{" "}
               {confirming ? formatGhs(confirming.amount_ghs) : ""}
               {isCash
                 ? " in cash to the driver, who confirms it in the app. PortBackhaul does not hold cash."
                 : ` by ${METHOD_LABEL.MOMO.toLowerCase()}. PortBackhaul holds the money and releases it to the driver after delivery is confirmed.`}
+              {tellThem ? ` You must tell ${consignee}${consigneePhone ? ` (${consigneePhone})` : ""} yourself: PortBackhaul does not contact them.` : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
