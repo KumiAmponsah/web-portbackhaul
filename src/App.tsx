@@ -36,6 +36,8 @@ import SendCargo from "./pages/app/customer/SendCargo";
 import TransportRequests from "./pages/app/agent/TransportRequests";
 import { AppIndexRedirect, AppLayout } from "./pages/app/AppRouter";
 import DriverEarnings from "./pages/app/driver/DriverEarnings";
+import DriverMobileMoney from "./pages/app/driver/DriverMobileMoney";
+import TruckCheck from "./pages/app/TruckCheck";
 import DriverHome from "./pages/app/driver/DriverHome";
 import DriverTrip from "./pages/app/driver/DriverTrip";
 import DriverTrips from "./pages/app/driver/DriverTrips";
@@ -120,6 +122,14 @@ const App = () => (
                 <Route index element={<AppIndexRedirect />} />
                 <Route path="profile" element={<ProfilePage />} />
                 <Route path="notifications" element={<NotificationsPage />} />
+                <Route
+                  path="check-truck/:code"
+                  element={
+                    <AccessGuard requireApproved>
+                      <TruckCheck />
+                    </AccessGuard>
+                  }
+                />
 
                 {/* shared */}
                 <Route
@@ -252,6 +262,14 @@ const App = () => (
                   element={
                     <AccessGuard roles={["DRIVER"]} requireApproved>
                       <DriverTrip />
+                    </AccessGuard>
+                  }
+                />
+                <Route
+                  path="driver/mobile-money"
+                  element={
+                    <AccessGuard roles={["DRIVER"]} requireApproved>
+                      <DriverMobileMoney />
                     </AccessGuard>
                   }
                 />

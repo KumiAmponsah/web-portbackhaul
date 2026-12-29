@@ -1,6 +1,6 @@
 import { Loader2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
 import { Logo } from "@/components/Logo";
@@ -8,6 +8,7 @@ import { Seo } from "@/components/Seo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/components/ui/password-input";
 import { useAuth } from "@/hooks/use-auth";
 import { describeError } from "@/lib/errors";
 import { ROLE_HOME } from "@/lib/roles";
@@ -17,6 +18,9 @@ import { AuthPanel } from "./AuthPanel";
 export default function Login() {
   const { signIn, session, profile, isEmailVerified } = useAuth();
   const navigate = useNavigate();
+  // Someone who scanned a driver's QR code while signed out goes back to that check.
+  const from = (useLocation().state as { from?: string } | null)?.from;
+  const returnTo = from?.startsWith("/app/check-truck/") ? from : null;
   const [email, setEmail] = useState<string>("");
   const [password, setPassword] = useState<string>("");
   const [busy, setBusy] = useState<boolean>(false);
@@ -36,7 +40,7 @@ export default function Login() {
     
     // Only redirect if we have a valid role
     if (profile.role && ROLE_HOME[profile.role]) {
-      return <Navigate to={ROLE_HOME[profile.role]} replace />;
+      return <Navigate to={returnTo ?? ROLE_HOME[profile.role]} replace />;
     }
   }
 
@@ -47,7 +51,7 @@ export default function Login() {
       await signIn(email.trim(), password);
       toast.success("Signed in");
       // Let the app router handle the redirect based on the newly loaded profile
-      navigate("/app", { replace: true });
+      navigate(returnTo ?? "/app", { replace: true });
     } catch (error) {
       toast.error(describeError(error, "Could not sign in."));
     } finally {
@@ -94,9 +98,8 @@ export default function Login() {
               Forgot password?
             </Link>
           </div>
-          <Input
+          <PasswordInput
             id="password"
-            type="password"
             autoComplete="current-password"
             required
             value={password}

@@ -1,4 +1,4 @@
-import { CheckCircle2, Loader2, Smartphone, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, Loader2, Smartphone, XCircle } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/hooks/use-auth";
 import { useInitiateMomo, usePaymentProgress } from "@/hooks/use-payments";
-import { checkWaitingPayment, requestNewPaymentCode, submitPaymentCode, type PaymentProgress } from "@/hooks/use-trip-money";
+import { checkWaitingPayment, isPayeeReady, remindDriver, requestNewPaymentCode, submitPaymentCode, type PaymentProgress } from "@/hooks/use-trip-money";
 import { describeError } from "@/lib/errors";
 import { formatGhs } from "@/lib/format";
 
@@ -42,11 +42,12 @@ interface MomoPaymentDialogProps {
 }
 
 /**
- * opening: looking for a payment already waiting. contacting: asking the
+ * opening: looking for a payment already waiting. driver_not_ready: the
+ * driver has no mobile money number to be paid on. contacting: asking the
  * network. code: the payer types the SMS code. approve: the network asks for
  * the PIN on the payer's own phone. The PIN is never typed in this app.
  */
-type Stage = "opening" | "form" | "contacting" | "code" | "approve" | "success" | "failed";
+type Stage = "opening" | "driver_not_ready" | "form" | "contacting" | "code" | "approve" | "success" | "failed";
 
 const NEW_CODE_AFTER_SECONDS = 60;
 
@@ -66,6 +67,7 @@ export function MomoPaymentDialog({ open, onOpenChange, target, onSettled }: Mom
   const [reference, setReference] = useState<string | null>(null);
   const [code, setCode] = useState<string>("");
   const [codeError, setCodeError] = useState<string | null>(null);
+  const [asked, setAsked] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
   const [waitSeconds, setWaitSeconds] = useState<number>(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -106,18 +108,19 @@ export function MomoPaymentDialog({ open, onOpenChange, target, onSettled }: Mom
     setCode("");
     setCodeError(null);
     setErrorMessage(null);
+    setAsked(false);
     setBusy(false);
     setFullName(profile?.full_name ?? "");
     setPhone(profile?.phone ?? "");
     setEmail(user?.email ?? "");
     requestKey.current = crypto.randomUUID();
     // Closed too early last time? Carry on with that payment instead of starting again.
-    void checkWaitingPayment(paymentId).then((found) => {
+    void Promise.all([checkWaitingPayment(paymentId), isPayeeReady(paymentId)]).then(([found, ready]) => {
       if (visit !== opened.current) return;
       if (found && (found.status === "PROCESSING" || found.status === "SUCCESS")) {
         setWaitSeconds(secondsUntilNewCode(found));
         show(found);
-      } else setStage("form");
+      } else setStage(ready ? "form" : "driver_not_ready");
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, paymentId]);
@@ -191,7 +194,12 @@ export function MomoPaymentDialog({ open, onOpenChange, target, onSettled }: Mom
       show(now && now.status !== "NONE" ? now : { status: "PROCESSING", reference: result.reference });
     } catch (error) {
       if (visit !== opened.current) return;
-      setErrorMessage(describeError(error, "Could not start the payment."));
+      const message = describeError(error, "Could not start the payment.");
+      if (message === describeError("RECIPIENT_REQUIRED")) {
+        setStage("driver_not_ready");
+        return;
+      }
+      setErrorMessage(message);
       setStage("failed");
     }
   }
@@ -209,6 +217,24 @@ export function MomoPaymentDialog({ open, onOpenChange, target, onSettled }: Mom
       if (visit !== opened.current) return;
       setCode("");
       setCodeError(describeError(error, "The code could not be sent. Please try again."));
+    } finally {
+      if (visit === opened.current) setBusy(false);
+    }
+  }
+
+  /** ask: send the driver a notification. Otherwise only look again. */
+  async function checkDriver(ask: boolean) {
+    if (!target || busy) return;
+    const visit = opened.current;
+    setBusy(true);
+    try {
+      const ready = ask ? (await remindDriver(target.paymentId)).ready : await isPayeeReady(target.paymentId);
+      if (visit !== opened.current) return;
+      if (ready) setStage("form");
+      else if (ask) setAsked(true);
+      else toast.info("The driver has not added a number yet.");
+    } catch (error) {
+      if (visit === opened.current) toast.error(describeError(error));
     } finally {
       if (visit === opened.current) setBusy(false);
     }
@@ -312,6 +338,29 @@ export function MomoPaymentDialog({ open, onOpenChange, target, onSettled }: Mom
               Never type your PIN on this page.
             </p>
           </form>
+        ) : stage === "driver_not_ready" ? (
+          <div className="space-y-4 py-2 text-center">
+            <Clock className="mx-auto h-12 w-12 text-status-pending" aria-hidden />
+            <div>
+              <p className="text-lg font-bold">The driver can't be paid yet</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {asked
+                  ? "We have asked the driver to add their mobile money number. Come back and pay once they have added it."
+                  : "The driver has not added the mobile money number their money goes to. You don't need to set up anything, and nothing has been taken from you."}
+              </p>
+            </div>
+            <div className="flex flex-col gap-2">
+              {asked ? null : (
+                <Button className="w-full" onClick={() => void checkDriver(true)} disabled={busy}>
+                  {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : null}
+                  Ask the driver to add it
+                </Button>
+              )}
+              <Button variant="outline" className="w-full" onClick={() => void checkDriver(false)} disabled={busy}>
+                Check again
+              </Button>
+            </div>
+          </div>
         ) : stage === "opening" || stage === "contacting" ? (
           <div className="flex flex-col items-center gap-3 py-8 text-center" role="status">
             <Loader2 className="h-10 w-10 animate-spin text-primary" aria-hidden />

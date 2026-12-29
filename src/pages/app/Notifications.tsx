@@ -28,6 +28,7 @@ function notificationTarget(n: AppNotification, role: string | undefined): strin
     return null;
   }
   if (role === "DRIVER") {
+    if (data.add_momo_number) return "/app/driver/mobile-money";
     if (tripId) return `/app/driver/trip/${tripId}`;
     if (data.assignment_id) return "/app/driver";
     if (data.truck_id) return "/app/driver/truck";

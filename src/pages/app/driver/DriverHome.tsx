@@ -119,7 +119,7 @@ export default function DriverHome() {
     { done: driverVerified, label: "Driver licence verified", hint: "Upload your licence under Profile & documents.", to: "/app/profile" },
     { done: Boolean(truck), label: "Truck added", hint: "Add your truck's registration, type and capacity.", to: "/app/driver/truck" },
     { done: truckApproved, label: "Truck approved", hint: truck?.verification_status === "REJECTED" ? "Your truck was not approved. Check the details and save again." : "An administrator checks your truck details.", to: "/app/driver/truck" },
-    { done: Boolean(recipient), label: "Mobile money payout set up", hint: "Nobody can pay you by mobile money until this is set.", to: "/app/driver/earnings" },
+    { done: Boolean(recipient), label: "Mobile money payout set up", hint: "Nobody can pay you by mobile money until this is set.", to: "/app/driver/mobile-money" },
   ];
   const outstanding = checklist.filter((c) => !c.done);
 

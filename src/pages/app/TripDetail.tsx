@@ -145,7 +145,7 @@ export default function TripDetail() {
         ? !confirmsLoading
           ? { text: "The truck is at the pickup point. Your clearing agent confirms when it is loaded." }
           : {
-            text: "The driver is at the pickup point. Check the driver's QR code, then confirm when loading starts or is finished.",
+            text: "The driver is at the pickup point. Point your phone's camera at the QR code on the driver's screen to check it is the right truck. Then confirm when loading starts or is finished.",
             action: (
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" onClick={() => void handleLoading(false)} disabled={confirmLoading.isPending}>

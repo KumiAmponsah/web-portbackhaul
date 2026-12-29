@@ -16,6 +16,7 @@ import { Link, useParams } from "react-router-dom";
 import { toast } from "sonner";
 
 import { useLocationSharing } from "@/components/app/LocationSharing";
+import { MobileMoneyWarning } from "@/components/app/MobileMoneyWarning";
 import { IncidentList, ReportProblemDialog } from "@/components/app/TripIncidents";
 import { CancelTripButton, CancellationPanel } from "@/components/app/TripCancellation";
 import { PageHeader } from "@/components/PageHeader";
@@ -107,7 +108,7 @@ export default function DriverTrip() {
         .limit(1)
         .maybeSingle();
       if (qrError || !data?.token || cancelled) return;
-      const url = await QRCode.toDataURL(data.token, {
+      const url = await QRCode.toDataURL(`${window.location.origin}/app/check-truck/${encodeURIComponent(data.token)}`, {
         width: 320,
         margin: 1,
         color: { dark: "#1B263B", light: "#FFFFFF" },
@@ -267,6 +268,8 @@ export default function DriverTrip() {
 
       <CancellationPanel tripId={trip.id} status={trip.status} agentId={trip.clearing_agent_id} />
 
+      {payView && !payView.isCash && !payView.isPaid && trip.status !== "CANCELLED" ? <MobileMoneyWarning /> : null}
+
       {payView && payment ? (
         <section className="panel flex flex-wrap items-center justify-between gap-4 p-5">
           <div className="min-w-0 text-sm">
@@ -302,7 +305,7 @@ export default function DriverTrip() {
         <div className="panel bg-status-pending-bg p-5 text-center">
           <p className="text-sm font-semibold text-status-pending">
             {trip.status === "DRIVER_ARRIVED"
-              ? `Waiting for ${loaderName} to confirm that loading has started. Show your QR code at the gate.`
+              ? `Waiting for ${loaderName} to confirm that loading has started. Show them the QR code below.`
               : `Loading in progress. ${loaderName} confirms when the truck is fully loaded, then you can start the trip.`}
           </p>
         </div>
@@ -457,25 +460,28 @@ export default function DriverTrip() {
         </section>
       ) : null}
 
-      <section className="panel p-6 text-center">
-        <h2 className="flex items-center justify-center gap-2 text-base font-bold">
-          <QrCode className="h-5 w-5" aria-hidden /> Trip verification code
-        </h2>
-        <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
-          Show this at the loading point. It holds only a secure random token, with no cargo or personal information.
-        </p>
-        {qrDataUrl ? (
-          <img
-            src={qrDataUrl}
-            alt={`Verification QR code for trip ${trip.trip_ref}`}
-            className="mx-auto mt-5 h-64 w-64 rounded-lg border border-border"
-          />
-        ) : (
-          <div className="mx-auto mt-5 flex h-64 w-64 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
-            No code yet
-          </div>
-        )}
-      </section>
+      {["ASSIGNED", "DRIVER_ACCEPTED", "DRIVER_ARRIVED", "LOADING"].includes(trip.status) ? (
+        <section className="panel p-6 text-center">
+          <h2 className="flex items-center justify-center gap-2 text-base font-bold">
+            <QrCode className="h-5 w-5" aria-hidden /> Show this before loading
+          </h2>
+          <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
+            At the loading point, let the clearing agent point their phone's camera at this code. It shows them that you and your
+            truck are the right ones for this job.
+          </p>
+          {qrDataUrl ? (
+            <img
+              src={qrDataUrl}
+              alt={`Verification QR code for trip ${trip.trip_ref}`}
+              className="mx-auto mt-5 h-64 w-64 rounded-lg border border-border"
+            />
+          ) : (
+            <div className="mx-auto mt-5 flex h-64 w-64 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
+              No code yet
+            </div>
+          )}
+        </section>
+      ) : null}
 
       {(history ?? []).length > 0 ? (
         <section className="panel p-6">

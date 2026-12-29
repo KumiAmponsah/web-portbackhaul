@@ -81,6 +81,31 @@ export const submitPaymentCode = (paymentId: string, code: string) =>
 export const requestNewPaymentCode = (paymentId: string) =>
   callTripMoney<PaymentProgress>("new_code", { payment_id: paymentId });
 
+/** False when the driver has no mobile money number yet. If we can't tell, the payment itself decides. */
+export async function isPayeeReady(paymentId: string): Promise<boolean> {
+  try {
+    return (await callTripMoney<{ ready: boolean }>("payee_ready", { payment_id: paymentId })).ready;
+  } catch {
+    return true;
+  }
+}
+
+/** Sends the driver a notification. Returns ready when they added the number in the meantime. */
+export const remindDriver = (paymentId: string) => callTripMoney<{ ready: boolean }>("remind_driver", { payment_id: paymentId });
+
+export interface TruckCheckResult {
+  trip_id: string;
+  trip_ref: string;
+  can_load: boolean;
+  registration_no: string | null;
+  driver_name: string | null;
+  pickup: string | null;
+  destination: string | null;
+}
+
+/** The code inside a driver's QR code. */
+export const checkTruck = (code: string) => callTripMoney<TruckCheckResult>("check_truck", { code });
+
 /** Asks Paystack about a payment that is still waiting. Best effort: Paystack's own message normally settles it. */
 export async function checkWaitingPayment(paymentId: string): Promise<PaymentProgress | null> {
   try {

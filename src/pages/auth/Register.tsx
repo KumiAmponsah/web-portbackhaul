@@ -8,6 +8,7 @@ import { Seo } from "@/components/Seo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/components/ui/password-input";
 import { useAuth } from "@/hooks/use-auth";
 import { describeError } from "@/lib/errors";
 import { ROLE_BLURB, ROLE_LABEL, SIGNUP_ROLES, type Role } from "@/lib/roles";
@@ -158,9 +159,8 @@ export default function Register() {
 
         <div className="space-y-1.5">
           <Label htmlFor="password">Password</Label>
-          <Input
+          <PasswordInput
             id="password"
-            type="password"
             autoComplete="new-password"
             required
             minLength={8}

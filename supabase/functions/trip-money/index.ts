@@ -441,6 +441,89 @@ async function startCommission(req: Request, admin: SupabaseClient, driverId: st
   return { paid: false, url: reply.data.authorization_url };
 }
 
+/* ----------------------- the driver's mobile money number ----------------------- */
+
+const REMIND_AGAIN_MS = 60 * 60_000;
+
+/** The truck's owner receives the money, so their number must exist before anyone can pay. */
+async function payeeFor(admin: SupabaseClient, userId: string, paymentId: string) {
+  const profile = await authorize(admin, userId);
+  const { data: payment } = await admin.from("payments").select("trip_id, payer_id").eq("id", paymentId).maybeSingle();
+  if (!payment?.trip_id || (payment.payer_id !== userId && profile.role !== "ADMIN")) {
+    throw new AppError("RESOURCE_NOT_AUTHORIZED", 403);
+  }
+  const { data: trip } = await admin.from("trip_assignments").select("trip_ref, truck_id").eq("id", payment.trip_id).maybeSingle();
+  const { data: truck } = await admin.from("trucks").select("owner_id").eq("id", trip?.truck_id).maybeSingle();
+  if (!trip || !truck) throw new AppError("RESOURCE_NOT_AUTHORIZED", 403);
+  const { data: numbers, error } = await admin.from("payment_recipients").select("id").eq("user_id", truck.owner_id);
+  if (error) throw new AppError("PAYMENT_PROVIDER_ERROR", 500);
+  return { payeeId: truck.owner_id as string, tripId: payment.trip_id as string, tripRef: trip.trip_ref as string, ready: numbers.length > 0 };
+}
+
+/** Asks the driver, at most once an hour, to add a mobile money number. */
+async function remindDriver(admin: SupabaseClient, userId: string, paymentId: string): Promise<{ ready: boolean }> {
+  const { payeeId, tripId, tripRef, ready } = await payeeFor(admin, userId, paymentId);
+  if (ready) return { ready };
+  const { data: recent, error } = await admin
+    .from("notifications")
+    .select("id, data")
+    .eq("user_id", payeeId)
+    .eq("event_type", "PAYMENT_TERMS")
+    .gte("created_at", new Date(Date.now() - REMIND_AGAIN_MS).toISOString());
+  if (error) throw new AppError("REMINDER_NOT_SENT", 500);
+  if (!recent.some((n) => n.data?.add_momo_number)) {
+    const { error: failed } = await admin.from("notifications").insert({
+      user_id: payeeId,
+      event_type: "PAYMENT_TERMS",
+      title: "Add your mobile money number",
+      body: `The customer wants to pay for ${tripRef}, but can't until you add your number.`,
+      data: { trip_id: tripId, add_momo_number: true },
+    });
+    if (failed) throw new AppError("REMINDER_NOT_SENT", 500);
+  }
+  return { ready };
+}
+
+/* ------------------------------ checking a truck ------------------------------ */
+
+/**
+ * The driver's QR code, scanned at the loading point. Only people on the job
+ * get an answer. The code stays good until the job is loaded or cancelled: the
+ * driver has no way to renew one that ran out while waiting to load.
+ */
+async function checkTruck(admin: SupabaseClient, userId: string, code: string) {
+  const profile = await authorize(admin, userId);
+  const { data: qr } = await admin.from("qr_tokens").select("id, trip_id, revoked_at, scan_count").eq("token", code).maybeSingle();
+  if (!qr) throw new AppError("QR_INVALID", 404);
+  const { data: trip } = await admin
+    .from("trip_assignments")
+    .select("trip_ref, status, driver_id, truck_id, clearing_agent_id, cargo_owner_id, pickup_location_text, destination_text")
+    .eq("id", qr.trip_id)
+    .maybeSingle();
+  if (!trip || (profile.role !== "ADMIN" && ![trip.clearing_agent_id, trip.cargo_owner_id].includes(userId))) {
+    throw new AppError("QR_OTHER_JOB", 403);
+  }
+  const { data: truck } = await admin.from("trucks").select("registration_no").eq("id", trip.truck_id).maybeSingle();
+  const { data: driver } = await admin.from("drivers").select("profile_id").eq("id", trip.driver_id).maybeSingle();
+  const { data: person } = await admin.from("profiles").select("full_name").eq("id", driver?.profile_id).maybeSingle();
+
+  const { error } = await admin
+    .from("qr_tokens")
+    .update({ scan_count: Number(qr.scan_count ?? 0) + 1, last_scanned_at: new Date().toISOString() })
+    .eq("id", qr.id);
+  if (error) console.error("QR scan not recorded", error.message);
+
+  return {
+    trip_id: qr.trip_id,
+    trip_ref: trip.trip_ref,
+    can_load: !qr.revoked_at && ["ASSIGNED", "DRIVER_ACCEPTED", "DRIVER_ARRIVED", "LOADING"].includes(trip.status),
+    registration_no: truck?.registration_no ?? null,
+    driver_name: person?.full_name ?? null,
+    pickup: trip.pickup_location_text,
+    destination: trip.destination_text,
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -460,6 +543,17 @@ Deno.serve(async (req) => {
     if (body.action === "new_code") {
       if (!body.payment_id) throw new AppError("INVALID_ACTION", 400);
       return json(await dropUncodedPayment(admin, user.id, body.payment_id));
+    }
+    if (body.action === "payee_ready") {
+      if (!body.payment_id) throw new AppError("INVALID_ACTION", 400);
+      return json({ ready: (await payeeFor(admin, user.id, body.payment_id)).ready });
+    }
+    if (body.action === "remind_driver") {
+      if (!body.payment_id) throw new AppError("INVALID_ACTION", 400);
+      return json(await remindDriver(admin, user.id, body.payment_id));
+    }
+    if (body.action === "check_truck") {
+      return json(await checkTruck(admin, user.id, String(body.code ?? "")));
     }
     if (body.action === "refund") {
       if (!body.trip_id) throw new AppError("INVALID_ACTION", 400);
